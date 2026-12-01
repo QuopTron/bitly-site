@@ -60,7 +60,7 @@ function Artista() {
     <main className="pantalla-contenido mx-auto w-full max-w-3xl px-5 py-10">
       <header className="flex flex-col gap-5 sm:flex-row sm:items-center">
         <img
-          src={artista.foto || "/icono.png"}
+          src={artista.foto || "/android-chrome-192x192.png"}
           alt={artista.nombre}
           className="h-24 w-24 shrink-0 rounded-2xl object-cover ring-1 ring-border"
         />
