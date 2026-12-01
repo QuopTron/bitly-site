@@ -27,8 +27,8 @@ const PREFIJO = "BITLY2.";
 const PALABRA = "pablo";
 /** Tier que la app entiende como Premium. */
 const TIER = "premium";
-/** Mismos días que emite el script de escritorio (`generar_codigo.py`). */
-const DIAS = 365;
+/** `e = 0`: el Premium es de por vida, sin fecha de vencimiento. */
+const SIN_VENCIMIENTO = 0;
 /** Tope de códigos por pedido: más que esto no es una compra, es una reventa. */
 export const MAX_CODIGOS = 10;
 
@@ -140,7 +140,7 @@ async function firmar(clave: CryptoKey, folio: string, indice: number): Promise<
     JSON.stringify({
       p: PALABRA,
       t: TIER,
-      e: Math.floor(Date.now() / 1000) + DIAS * 24 * 60 * 60,
+      e: SIN_VENCIMIENTO,
       i: `${folio}-${indice}-${sufijo}`.slice(0, 60),
     }),
   );

@@ -12,14 +12,19 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as RevendedorRouteImport } from './routes/revendedor'
+import { Route as ApiArtistaRouteImport } from './routes/api/artista'
 import { Route as ApiAudioRouteImport } from './routes/api/audio'
 import { Route as ApiCatalogoRouteImport } from './routes/api/catalogo'
 import { Route as ApiCuentaRouteImport } from './routes/api/cuenta'
 import { Route as ApiDatosRouteImport } from './routes/api/datos'
 import { Route as ApiDescargarRouteImport } from './routes/api/descargar'
 import { Route as ApiPresenteRouteImport } from './routes/api/presente'
+import { Route as ApiQrRouteImport } from './routes/api/qr'
 import { Route as ApiRescateRouteImport } from './routes/api/rescate'
+import { Route as ArtistaSlugRouteImport } from './routes/artista.$slug'
 import { Route as RSlugRouteImport } from './routes/r.$slug'
+import { Route as ApiAdminArtistaRouteImport } from './routes/api/admin/artista'
+import { Route as ApiArtistaReclamoRouteImport } from './routes/api/artista/reclamo'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,6 +39,11 @@ const AdminRoute = AdminRouteImport.update({
 const RevendedorRoute = RevendedorRouteImport.update({
   id: '/revendedor',
   path: '/revendedor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiArtistaRoute = ApiArtistaRouteImport.update({
+  id: '/api/artista',
+  path: '/api/artista',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAudioRoute = ApiAudioRouteImport.update({
@@ -66,9 +76,19 @@ const ApiPresenteRoute = ApiPresenteRouteImport.update({
   path: '/api/presente',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiQrRoute = ApiQrRouteImport.update({
+  id: '/api/qr',
+  path: '/api/qr',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRescateRoute = ApiRescateRouteImport.update({
   id: '/api/rescate',
   path: '/api/rescate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArtistaSlugRoute = ArtistaSlugRouteImport.update({
+  id: '/artista/$slug',
+  path: '/artista/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RSlugRoute = RSlugRouteImport.update({
@@ -76,46 +96,71 @@ const RSlugRoute = RSlugRouteImport.update({
   path: '/r/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminArtistaRoute = ApiAdminArtistaRouteImport.update({
+  id: '/api/admin/artista',
+  path: '/api/admin/artista',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiArtistaReclamoRoute = ApiArtistaReclamoRouteImport.update({
+  id: '/reclamo',
+  path: '/reclamo',
+  getParentRoute: () => ApiArtistaRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/revendedor': typeof RevendedorRoute
+  '/api/artista': typeof ApiArtistaRouteWithChildren
   '/api/audio': typeof ApiAudioRoute
   '/api/catalogo': typeof ApiCatalogoRoute
   '/api/cuenta': typeof ApiCuentaRoute
   '/api/datos': typeof ApiDatosRoute
   '/api/descargar': typeof ApiDescargarRoute
   '/api/presente': typeof ApiPresenteRoute
+  '/api/qr': typeof ApiQrRoute
   '/api/rescate': typeof ApiRescateRoute
+  '/artista/$slug': typeof ArtistaSlugRoute
   '/r/$slug': typeof RSlugRoute
+  '/api/admin/artista': typeof ApiAdminArtistaRoute
+  '/api/artista/reclamo': typeof ApiArtistaReclamoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/revendedor': typeof RevendedorRoute
+  '/api/artista': typeof ApiArtistaRouteWithChildren
   '/api/audio': typeof ApiAudioRoute
   '/api/catalogo': typeof ApiCatalogoRoute
   '/api/cuenta': typeof ApiCuentaRoute
   '/api/datos': typeof ApiDatosRoute
   '/api/descargar': typeof ApiDescargarRoute
   '/api/presente': typeof ApiPresenteRoute
+  '/api/qr': typeof ApiQrRoute
   '/api/rescate': typeof ApiRescateRoute
+  '/artista/$slug': typeof ArtistaSlugRoute
   '/r/$slug': typeof RSlugRoute
+  '/api/admin/artista': typeof ApiAdminArtistaRoute
+  '/api/artista/reclamo': typeof ApiArtistaReclamoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/revendedor': typeof RevendedorRoute
+  '/api/artista': typeof ApiArtistaRouteWithChildren
   '/api/audio': typeof ApiAudioRoute
   '/api/catalogo': typeof ApiCatalogoRoute
   '/api/cuenta': typeof ApiCuentaRoute
   '/api/datos': typeof ApiDatosRoute
   '/api/descargar': typeof ApiDescargarRoute
   '/api/presente': typeof ApiPresenteRoute
+  '/api/qr': typeof ApiQrRoute
   '/api/rescate': typeof ApiRescateRoute
+  '/artista/$slug': typeof ArtistaSlugRoute
   '/r/$slug': typeof RSlugRoute
+  '/api/admin/artista': typeof ApiAdminArtistaRoute
+  '/api/artista/reclamo': typeof ApiArtistaReclamoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -123,54 +168,73 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/revendedor'
+    | '/api/artista'
     | '/api/audio'
     | '/api/catalogo'
     | '/api/cuenta'
     | '/api/datos'
     | '/api/descargar'
     | '/api/presente'
+    | '/api/qr'
     | '/api/rescate'
+    | '/artista/$slug'
     | '/r/$slug'
+    | '/api/admin/artista'
+    | '/api/artista/reclamo'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/admin'
     | '/revendedor'
+    | '/api/artista'
     | '/api/audio'
     | '/api/catalogo'
     | '/api/cuenta'
     | '/api/datos'
     | '/api/descargar'
     | '/api/presente'
+    | '/api/qr'
     | '/api/rescate'
+    | '/artista/$slug'
     | '/r/$slug'
+    | '/api/admin/artista'
+    | '/api/artista/reclamo'
   id:
     | '__root__'
     | '/'
     | '/admin'
     | '/revendedor'
+    | '/api/artista'
     | '/api/audio'
     | '/api/catalogo'
     | '/api/cuenta'
     | '/api/datos'
     | '/api/descargar'
     | '/api/presente'
+    | '/api/qr'
     | '/api/rescate'
+    | '/artista/$slug'
     | '/r/$slug'
+    | '/api/admin/artista'
+    | '/api/artista/reclamo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   RevendedorRoute: typeof RevendedorRoute
+  ApiArtistaRoute: typeof ApiArtistaRouteWithChildren
   ApiAudioRoute: typeof ApiAudioRoute
   ApiCatalogoRoute: typeof ApiCatalogoRoute
   ApiCuentaRoute: typeof ApiCuentaRoute
   ApiDatosRoute: typeof ApiDatosRoute
   ApiDescargarRoute: typeof ApiDescargarRoute
   ApiPresenteRoute: typeof ApiPresenteRoute
+  ApiQrRoute: typeof ApiQrRoute
   ApiRescateRoute: typeof ApiRescateRoute
+  ArtistaSlugRoute: typeof ArtistaSlugRoute
   RSlugRoute: typeof RSlugRoute
+  ApiAdminArtistaRoute: typeof ApiAdminArtistaRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -194,6 +258,13 @@ declare module '@tanstack/react-router' {
       path: '/revendedor'
       fullPath: '/revendedor'
       preLoaderRoute: typeof RevendedorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/artista': {
+      id: '/api/artista'
+      path: '/api/artista'
+      fullPath: '/api/artista'
+      preLoaderRoute: typeof ApiArtistaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/audio': {
@@ -238,11 +309,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPresenteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/qr': {
+      id: '/api/qr'
+      path: '/api/qr'
+      fullPath: '/api/qr'
+      preLoaderRoute: typeof ApiQrRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/rescate': {
       id: '/api/rescate'
       path: '/api/rescate'
       fullPath: '/api/rescate'
       preLoaderRoute: typeof ApiRescateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/artista/$slug': {
+      id: '/artista/$slug'
+      path: '/artista/$slug'
+      fullPath: '/artista/$slug'
+      preLoaderRoute: typeof ArtistaSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/r/$slug': {
@@ -252,21 +337,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/artista': {
+      id: '/api/admin/artista'
+      path: '/api/admin/artista'
+      fullPath: '/api/admin/artista'
+      preLoaderRoute: typeof ApiAdminArtistaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/artista/reclamo': {
+      id: '/api/artista/reclamo'
+      path: '/reclamo'
+      fullPath: '/api/artista/reclamo'
+      preLoaderRoute: typeof ApiArtistaReclamoRouteImport
+      parentRoute: typeof ApiArtistaRoute
+    }
   }
 }
+
+interface ApiArtistaRouteChildren {
+  ApiArtistaReclamoRoute: typeof ApiArtistaReclamoRoute
+}
+
+const ApiArtistaRouteChildren: ApiArtistaRouteChildren = {
+  ApiArtistaReclamoRoute: ApiArtistaReclamoRoute,
+}
+
+const ApiArtistaRouteWithChildren = ApiArtistaRoute._addFileChildren(
+  ApiArtistaRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   RevendedorRoute: RevendedorRoute,
+  ApiArtistaRoute: ApiArtistaRouteWithChildren,
   ApiAudioRoute: ApiAudioRoute,
   ApiCatalogoRoute: ApiCatalogoRoute,
   ApiCuentaRoute: ApiCuentaRoute,
   ApiDatosRoute: ApiDatosRoute,
   ApiDescargarRoute: ApiDescargarRoute,
   ApiPresenteRoute: ApiPresenteRoute,
+  ApiQrRoute: ApiQrRoute,
   ApiRescateRoute: ApiRescateRoute,
+  ArtistaSlugRoute: ArtistaSlugRoute,
   RSlugRoute: RSlugRoute,
+  ApiAdminArtistaRoute: ApiAdminArtistaRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

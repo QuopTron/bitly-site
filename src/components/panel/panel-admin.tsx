@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   CircleDollarSign,
   Clock3,
+  Disc3,
   Eye,
   Gem,
   LayoutDashboard,
@@ -23,6 +24,7 @@ import {
 import AdminCuentas from "@/components/modals/admin-cuentas";
 import AdminPedidos from "@/components/modals/admin-pedidos";
 import AdminRevendedores from "@/components/modals/admin-revendedores";
+import AdminArtistas from "@/components/panel/admin-artistas";
 import { guardarSesionAdmin, leerSesionAdmin, olvidarSesionAdmin, type SesionAdmin } from "@/lib/admin-cliente";
 import { entrarPanel } from "@/server/admin";
 import {
@@ -632,12 +634,13 @@ function Egresos({ token, onCambio }: { token: string; onCambio: () => void }) {
 
 /* ── Panel ──────────────────────────────────────────────────────────────── */
 
-type Tab = "resumen" | "pedidos" | "usuarios" | "revendedores" | "egresos";
+type Tab = "resumen" | "pedidos" | "usuarios" | "artistas" | "revendedores" | "egresos";
 
 const TABS: { id: Tab; label: string; Icono: ComponentType<{ className?: string }> }[] = [
   { id: "resumen", label: "Resumen", Icono: LayoutDashboard },
   { id: "pedidos", label: "Pedidos", Icono: ShoppingBag },
   { id: "usuarios", label: "Usuarios", Icono: Users },
+  { id: "artistas", label: "Artistas", Icono: Disc3 },
   { id: "revendedores", label: "Revendedores", Icono: Store },
   { id: "egresos", label: "Egresos", Icono: Receipt },
 ];
@@ -761,6 +764,12 @@ function Panel({ sesion, onSalir }: { sesion: SesionAdmin; onSalir: () => void }
         {tab === "usuarios" && (
           <section className="rounded-2xl border border-border/70 bg-card/60 p-4">
             <AdminCuentas codigo={sesion.token} />
+          </section>
+        )}
+
+        {tab === "artistas" && (
+          <section className="rounded-2xl border border-border/70 bg-card/60 p-4">
+            <AdminArtistas token={sesion.token} />
           </section>
         )}
 

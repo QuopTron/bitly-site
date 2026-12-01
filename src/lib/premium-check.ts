@@ -35,7 +35,7 @@ type Intentos = Map<string, { n: number; t: number }>;
 /**
  * Los intentos viven en el módulo del worker. Es una red floja —con un reinicio
  * se pierde— pero frena el fuerza bruta normal, que es lo que importa: los
- * códigos duran 365 días y se adivinan por longitud de prefijo.
+ * códigos son de por vida y se adivinan por longitud de prefijo.
  */
 const intentos: Intentos = new Map();
 

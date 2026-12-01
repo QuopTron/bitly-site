@@ -9,20 +9,16 @@ import {
   reenviarConfirmacionImpl,
 } from "@/server/cuentas";
 import { consumirDescarga, estadoDeCuenta } from "@/server/descargas-cuenta";
+import { atenderPedido } from "@/server/api-pedidos";
+import { vincularPremium } from "@/server/api-premium";
+import { json, tokenDe } from "@/server/api-cuenta-comun";
 
 /**
  * API de cuenta para la APP (Flutter + backend Go de Bitly).
  *
- * Por qué existe: el sitio YA tiene todo lo de la cuenta —alta con correo,
- * confirmación de 6 dígitos, sesión firmada con HMAC y «Mi cuenta»—, pero vive
- * en *server functions* que el propio front llama en `/_serverFn/*`, y esas URLs
- * las **genera el build** (van con hash): un binario compilado no puede
- * depender de ellas sin romperse en el próximo despliegue.
- *
- * Esta ruta es el contrato estable. **No duplica lógica**: llama a las mismas
- * `*Impl` que usan los server functions, así que conserva los mismos cupos por
- * IP, la misma demora contra el sondeo de correo, el mismo hash PBKDF2 y el
- * mismo registro en `bitly-data`.
+ * Contrato estable para la app: las server functions del front tienen URLs con
+ * hash que cambian en cada build. Acá se llama a las mismas `*Impl`, sin
+ * duplicar reglas: cupos, PBKDF2 y datos siguen siendo del sitio.
  *
  * `POST` con `{ accion }`:
  *
@@ -43,25 +39,6 @@ import { consumirDescarga, estadoDeCuenta } from "@/server/descargas-cuenta";
  * APP y sirve igual en el sitio. Nada se guarda en claro: la base del sitio se
  * cifra sola en reposo (AES-256-GCM, ver `src/server/cifrado.ts`).
  */
-
-function json(datos: unknown, status = 200): Response {
-  return new Response(JSON.stringify(datos), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
-      "x-robots-tag": "noindex",
-    },
-  });
-}
-
-/** El token de sesión viaja en el cuerpo o como `Authorization: Bearer`. */
-function tokenDe(request: Request, datos: Record<string, unknown>): string {
-  const cuerpo = String(datos.token ?? "").trim();
-  if (cuerpo) return cuerpo;
-  const cabecera = request.headers.get("authorization") ?? "";
-  return cabecera.toLowerCase().startsWith("bearer ") ? cabecera.slice(7).trim() : "";
-}
 
 export const Route = createFileRoute("/api/cuenta")({
   server: {
@@ -141,6 +118,21 @@ export const Route = createFileRoute("/api/cuenta")({
                 }
               }
               return json({ ok: true, cuota: await estadoDeCuenta(cuenta.id) });
+            }
+            case "pedido_crear":
+            case "pedido_estado":
+            case "pedido_recuperar":
+            case "pedido_anular":
+            case "precios":
+              return json(
+                await atenderPedido(accion, datos, tokenDe(request, datos)),
+              );
+            case "premium_vincular": {
+              const resultado = await vincularPremium(
+                tokenDe(request, datos),
+                datos.codigo,
+              );
+              return json(resultado, resultado.ok ? 200 : 400);
             }
             default:
               return json({ ok: false, motivo: "accion" }, 400);

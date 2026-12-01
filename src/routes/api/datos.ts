@@ -170,10 +170,13 @@ export const Route = createFileRoute("/api/datos")({
         if (JSON.stringify(crudo).length > MAX_BYTES) {
           return json({ ok: false, motivo: "grande" }, 413);
         }
-        const entrante = normalizar(crudo);
-        if (entrante.version !== VERSION) {
+        // Se mira la versión en el cuerpo crudo: `normalizar` convierte un
+        // documento de otra versión en VACÍO, así que después ya no se nota y
+        // el aporte se perdería con `ok: true`.
+        if (Number((crudo as { version?: unknown }).version) !== VERSION) {
           return json({ ok: false, motivo: "version" }, 400);
         }
+        const entrante = normalizar(crudo);
 
         const ahora = Date.now();
         const previa = ultimaEscritura.get(ruta) ?? 0;
@@ -191,6 +194,13 @@ export const Route = createFileRoute("/api/datos")({
         }
         return json({ ok: true, documento: unido });
       },
+
+      // El contrato es POST. Sin esto, un GET cae en la SPA y devuelve 200 con
+      // HTML: un cliente roto cree que los datos contestaron.
+      GET: async () => json({ ok: false, motivo: "metodo" }, 405),
+      PUT: async () => json({ ok: false, motivo: "metodo" }, 405),
+      PATCH: async () => json({ ok: false, motivo: "metodo" }, 405),
+      DELETE: async () => json({ ok: false, motivo: "metodo" }, 405),
     },
   },
 });

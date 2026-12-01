@@ -115,18 +115,18 @@ export type PedidoPublico = {
   celular: string;
 };
 
-type ResultadoCrear =
+export type ResultadoCrear =
   | { ok: true; folio: string; token: string; pedido: PedidoPublico }
   | {
       ok: false;
       motivo: "datos" | "archivo" | "limite" | "servidor" | "pendiente" | "baneado";
     };
 
-type ResultadoConsulta =
+export type ResultadoConsulta =
   | { ok: true; pedido: PedidoPublico }
   | { ok: false; motivo: "datos" | "no_encontrado" | "limite" | "servidor" };
 
-type ResultadoRecuperar =
+export type ResultadoRecuperar =
   | { ok: true; token: string; pedido: PedidoPublico }
   | { ok: false; motivo: "datos" | "no_encontrado" | "limite" | "servidor" };
 
@@ -372,20 +372,20 @@ async function cerrarVencidos(lista: PedidoGuardado[]): Promise<PedidoGuardado[]
 
 /* ── Comprador ─────────────────────────────────────────────────────────── */
 
-export const crearPedido = createServerFn({ method: "POST" })
-  .validator(
-    (d: {
-      nombre?: unknown;
-      correo?: unknown;
-      celular?: unknown;
-      comprobante?: unknown;
-      web?: unknown;
-      sesionCuenta?: unknown;
-      cantidad?: unknown;
-      ref?: unknown;
-    }) => d,
-  )
-  .handler(async ({ data }): Promise<ResultadoCrear> => {
+export type DatosCrearPedido = {
+  nombre?: unknown;
+  correo?: unknown;
+  celular?: unknown;
+  comprobante?: unknown;
+  web?: unknown;
+  sesionCuenta?: unknown;
+  cantidad?: unknown;
+  ref?: unknown;
+};
+
+export async function crearPedidoImpl(
+  data: DatosCrearPedido,
+): Promise<ResultadoCrear> {
     // Honeypot: los bots rellenan el campo oculto; el humano nunca lo ve.
     if (limpiar(data?.web, 10)) return { ok: false, motivo: "datos" };
 
@@ -477,11 +477,17 @@ export const crearPedido = createServerFn({ method: "POST" })
       console.error("[pedidos] no se pudo crear:", e instanceof Error ? e.message : e);
       return { ok: false, motivo: "servidor" };
     }
-  });
+}
 
-export const consultarPedido = createServerFn({ method: "POST" })
-  .validator((d: { folio?: unknown; token?: unknown }) => d)
-  .handler(async ({ data }): Promise<ResultadoConsulta> => {
+export const crearPedido = createServerFn({ method: "POST" })
+  .validator((d: DatosCrearPedido) => d)
+  .handler(async ({ data }) => crearPedidoImpl(data));
+
+export type DatosPedido = { folio?: unknown; token?: unknown };
+
+export async function consultarPedidoImpl(
+  data: DatosPedido,
+): Promise<ResultadoConsulta> {
     const folio = limpiar(data?.folio, 20).toUpperCase();
     const token = limpiar(data?.token, 64);
     if (!folio || !token) return { ok: false, motivo: "datos" };
@@ -496,11 +502,17 @@ export const consultarPedido = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, motivo: "servidor" };
     }
-  });
+}
 
-export const recuperarPedido = createServerFn({ method: "POST" })
-  .validator((d: { folio?: unknown; contacto?: unknown }) => d)
-  .handler(async ({ data }): Promise<ResultadoRecuperar> => {
+export const consultarPedido = createServerFn({ method: "POST" })
+  .validator((d: DatosPedido) => d)
+  .handler(async ({ data }) => consultarPedidoImpl(data));
+
+export type DatosRecuperarPedido = { folio?: unknown; contacto?: unknown };
+
+export async function recuperarPedidoImpl(
+  data: DatosRecuperarPedido,
+): Promise<ResultadoRecuperar> {
     const folio = limpiar(data?.folio, 20).toUpperCase();
     const contacto = limpiar(data?.contacto, 120);
     if (!folio || !contacto) return { ok: false, motivo: "datos" };
@@ -513,7 +525,11 @@ export const recuperarPedido = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, motivo: "servidor" };
     }
-  });
+}
+
+export const recuperarPedido = createServerFn({ method: "POST" })
+  .validator((d: DatosRecuperarPedido) => d)
+  .handler(async ({ data }) => recuperarPedidoImpl(data));
 
 /**
  * Anulación normal del comprador, sólo dentro de la ventana.
@@ -521,14 +537,14 @@ export const recuperarPedido = createServerFn({ method: "POST" })
  * Después de la ventana el pedido ya está en revisión y la anulación pasa a ser
  * una decisión del dueño (`actualizarPedido` → cancelado).
  */
-export const anularPedido = createServerFn({ method: "POST" })
-  .validator((d: { folio?: unknown; token?: unknown }) => d)
-  .handler(
-    async ({
-      data,
-    }): Promise<
-      { ok: true; pedido: PedidoPublico } | { ok: false; motivo: "datos" | "no_encontrado" | "fuera_de_tiempo" | "servidor" }
-    > => {
+export type ResultadoAnular =
+  | { ok: true; pedido: PedidoPublico }
+  | {
+      ok: false;
+      motivo: "datos" | "no_encontrado" | "fuera_de_tiempo" | "servidor";
+    };
+
+export async function anularPedidoImpl(data: DatosPedido): Promise<ResultadoAnular> {
       const folio = limpiar(data?.folio, 20).toUpperCase();
       const token = limpiar(data?.token, 64);
       if (!folio || !token) return { ok: false, motivo: "datos" };
@@ -563,8 +579,11 @@ export const anularPedido = createServerFn({ method: "POST" })
         console.error("[pedidos] no se pudo anular:", e instanceof Error ? e.message : e);
         return { ok: false, motivo: "servidor" };
       }
-    },
-  );
+}
+
+export const anularPedido = createServerFn({ method: "POST" })
+  .validator((d: DatosPedido) => d)
+  .handler(async ({ data }) => anularPedidoImpl(data));
 
 /**
  * Abortar una compra: el caso extremo.

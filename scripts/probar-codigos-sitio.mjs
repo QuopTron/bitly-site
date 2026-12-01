@@ -123,7 +123,7 @@ check("la firma valida con la clave pública de la app", verificarFirma(null, pa
 const declarado = JSON.parse(payload.toString("utf8"));
 check('el payload declara la palabra autorizada "pablo"', declarado.p === "pablo", JSON.stringify(declarado));
 check('y el tier que la app entiende como Premium', declarado.t === "premium");
-check("el código vence en el futuro (365 días)", declarado.e > Math.floor(Date.now() / 1000) + 300 * 24 * 3600);
+check("el código es de por vida (e = 0, sin vencimiento)", declarado.e === 0, JSON.stringify(declarado.e));
 check("lleva identificador para encontrarlo en el registro", typeof declarado.i === "string" && declarado.i.length > 0);
 
 /* ── Y el registro de emitidos queda anotado ───────────────────────────── */
