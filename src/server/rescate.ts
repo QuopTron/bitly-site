@@ -2913,6 +2913,22 @@ const CORTESIA_TIDAL_CON_QOBUZ_MS = 1_500;
  */
 const PRESUPUESTO_SIN_PERDIDA_MS = 6_000;
 /**
+ * Ventana exclusiva del ISRC autoritativo antes de soltar los canales que
+ * matchean por nombre. Sin esto, un canal homónimo (cover, versión en vivo,
+ * directo de YouTube) podía ganar la carrera y sonar otra cosa aunque la
+ * grabación exacta estuviera indexada: medido con pistas populares, el nombre
+ * llegaba primero por milisegundos. 2,5 s alcanza para monochrome/relay (que
+ * responden en ~1 s); si ninguno contestó, la identidad exacta no está y el
+ * nombre es el siguiente intento legítimo.
+ */
+const TOPE_ISRC_PRIMERO_MS = 2_500;
+/**
+ * Ventana del catálogo por nombre en premium DESPUÉS de agotar el tramo sin
+ * pérdida exacto. Cubre el caso documentado de la misma grabación con otro ISRC
+ * (Bohemian Rhapsody) sin volver a competir contra Bandcamp/YouTube.
+ */
+const TOPE_NOMBRE_SIN_PERDIDA_MS = 2_000;
+/**
  * Techo del ÚLTIMO intento (YouTube) cuando ya fallaron los canales sin
  * pérdida. Sin esto, un yattee caído o despertándose dejaba al visitante
  * esperando hasta 60 s por una pista que ningún otro canal va a rescatar: cada
@@ -3332,6 +3348,24 @@ async function resolverAudioInterno(
         .then((yt) => (yt ? { canal: "youtube" as const, yt } : null))
         .catch(() => null);
 
+  // Con un ISRC AUTORITATIVO la identidad exacta manda: los carriles que sólo
+  // comparan nombre quedan en segundo plano. Si no, un cover o una versión en
+  // vivo podía adelantarse y el rescate servía "cualquier cosa" aunque la
+  // grabación pedida estuviera disponible. La búsqueda por nombre igual arranca
+  // ya (sus promesas corren en paralelo), sólo se le impide GANAR antes de que
+  // los exactos fallen o agoten su ventana.
+  const carrilesExactos: Array<() => Promise<Ganador | null>> = [
+    () => monoIsrcLane,
+    () => monoCandsLane,
+    () => relayLane,
+    () => tidalLane,
+  ];
+  const carrilesPorNombre: Array<() => Promise<Ganador | null>> = [
+    () => monoNombreLane,
+    () => bandcampLane,
+    () => youtubeLane,
+  ];
+
   const devolverGanador = (ganador: Ganador): AudioResuelto => {
     motivoUltimoRescate = null;
     switch (ganador.canal) {
@@ -3349,22 +3383,27 @@ async function resolverAudioInterno(
   };
 
   // Calidad estándar (cuenta gratis o sin sesión): el visitante recibe el
-  // PRIMER audio que suene, sin puertas secuenciales. Bandcamp entra con su
-  // retardo de 1,2 s y YouTube corre desde el inicio; si el FLAC está, suele
-  // llegar antes que todos y se lleva el clic.
+  // PRIMER audio que suene. Bandcamp entra con su retardo de 1,2 s y YouTube
+  // corre desde el inicio; si el FLAC está, suele llegar antes que todos y se
+  // lleva el clic. La única excepción es un ISRC autoritativo: ahí la ventana
+  // exacta evita que un homónimo se adelante (ver arriba).
   if (p.calidad === "estandar") {
-    const ganador = await primeroQueResponda<Ganador>(
-      [
-        () => monoIsrcLane,
-        () => monoNombreLane,
-        () => monoCandsLane,
-        () => relayLane,
-        () => tidalLane,
-        () => bandcampLane,
-        () => youtubeLane,
-      ],
-      0,
-    );
+    let ganador: Ganador | null;
+    if (isrcConfiable) {
+      // Primero sólo la identidad exacta, con una ventana corta. Los carriles
+      // por nombre ya vienen corriendo: si el ISRC no está indexado, en cuanto
+      // vence la ventana su resultado está listo y no se paga otra espera.
+      ganador = await Promise.race([
+        primeroQueResponda<Ganador>(carrilesExactos, 0),
+        dormir(TOPE_ISRC_PRIMERO_MS).then((): Ganador | null => null),
+      ]);
+      if (!ganador) ganador = await primeroQueResponda<Ganador>(carrilesPorNombre, 0);
+    } else {
+      ganador = await primeroQueResponda<Ganador>(
+        [...carrilesExactos, ...carrilesPorNombre],
+        0,
+      );
+    }
     if (ganador) {
       anotar(`gana=${ganador.canal}@${Date.now() - t0}ms`);
       return devolverGanador(ganador);
@@ -3377,11 +3416,14 @@ async function resolverAudioInterno(
   // Premium: primero el tramo sin pérdida con su presupuesto, medido desde el
   // inicio (antes el reloj arrancaba recién después de las puertas). Si nada
   // aparece, Bandcamp (MP3 público) y sólo al final el YouTube completo.
+  // Con ISRC autoritativo el tramo sin pérdida es SÓLO exacto: el catálogo por
+  // nombre espera afuera para no adelantarse con una versión homónima. Sin ISRC
+  // fiable (p. ej. inferido de YouTube) el nombre sigue compitiendo desde ya.
+  const carrilesSinPerdida = isrcConfiable
+    ? carrilesExactos
+    : [...carrilesExactos, () => monoNombreLane];
   const ganadorSinPerdida = await Promise.race([
-    primeroQueResponda<Ganador>(
-      [() => monoIsrcLane, () => monoNombreLane, () => monoCandsLane, () => relayLane, () => tidalLane],
-      0,
-    ),
+    primeroQueResponda<Ganador>(carrilesSinPerdida, 0),
     dormir(qobuzActivo ? PRESUPUESTO_SIN_PERDIDA_MS : 2_500).then((): Ganador | null => null),
   ]);
   if (ganadorSinPerdida) {
@@ -3390,6 +3432,21 @@ async function resolverAudioInterno(
   }
   motivoUltimoRescate = qobuzActivo ? "mono-stash-sin-audio" : "mono-sin-audio";
   anotar("sin pérdida agotado");
+
+  // La misma grabación puede existir en el catálogo con OTRO ISRC, así que si
+  // el exacto no estaba indexado se prueba el nombre antes de bajar a MP3
+  // público. Es a lo sumo esperar lo que ya viene corriendo.
+  if (isrcConfiable) {
+    const porNombreSinPerdida = await Promise.race([
+      monoNombreLane,
+      dormir(TOPE_NOMBRE_SIN_PERDIDA_MS).then((): Ganador | null => null),
+    ]);
+    if (porNombreSinPerdida) {
+      anotar(`gana=${porNombreSinPerdida.canal}@${Date.now() - t0}ms`);
+      return devolverGanador(porNombreSinPerdida);
+    }
+    anotar("sin pérdida por nombre agotado");
+  }
 
   // Sin FLAC ni relay, Bandcamp cubre el nicho con su MP3 público. Va antes de
   // YouTube porque no depende de un backend externo ni de credenciales. Tiene
