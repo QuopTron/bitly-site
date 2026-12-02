@@ -227,6 +227,11 @@ function guardarResuelto(p: Pista, audio: AudioRescatado) {
   resueltos.set(claveResuelto(p), { audio, hasta: Date.now() + RESUELTO_MS });
 }
 
+/** Un enlace directo que falló no debe reutilizarse al siguiente clic. */
+export function olvidarAudio(p: Pista): void {
+  resueltos.delete(claveResuelto(p));
+}
+
 /**
  * Canales que acaban de fallar EN ESTE navegador, con su vencimiento.
  *
@@ -254,11 +259,39 @@ function canalesCaidosAhora(): string[] {
   return [...canalesCaidos.keys()];
 }
 
+/**
+ * Audio directo de Invidious para un videoId exacto, pedido por el navegador.
+ *
+ * El servidor no puede usarlo en producción: Invidious responde 403 a las IPs
+ * de Cloudflare. El navegador del visitante sí sale con su propia IP y el
+ * `<audio>` reproduce el stream proxeado (`local=true`) sin pelear con CORS.
+ *
+ * Se rotan instancia e itag en intentos sucesivos: si una base está caída o
+ * ese formato no existe, el siguiente clic prueba otro. 140 = AAC (universal),
+ * 251/250 = Opus.
+ */
+const INVIDIOUS_AUDIO = [
+  "https://yt.chocolatemoo53.com",
+  "https://inv.nadeko.net",
+  "https://invidious.tiekoetter.com",
+];
+const ITAGS_AUDIO = [140, 251, 250];
+const intentosDirecto = new Map<string, number>();
+
+function audioYouTubeDirecto(videoId: string): string {
+  const intento = intentosDirecto.get(videoId) ?? 0;
+  intentosDirecto.set(videoId, intento + 1);
+  const base = INVIDIOUS_AUDIO[intento % INVIDIOUS_AUDIO.length];
+  const itag = ITAGS_AUDIO[Math.floor(intento / INVIDIOUS_AUDIO.length) % ITAGS_AUDIO.length];
+  return `${base}/latest_version?id=${encodeURIComponent(videoId)}&itag=${itag}&local=true`;
+}
+
 async function resolverAudio(
   p: Pista,
   evitar: string[] = [],
   topeMs?: number,
 ): Promise<AudioRescatado | null> {
+  const videoId = p.id.split(":").slice(2).join(":");
   const audio = await rescatarDemo({
     titulo: p.titulo,
     artista: p.artista,
@@ -268,13 +301,24 @@ async function resolverAudio(
     ext: p.ext,
     // El id sin `ext:tipo:`: si es un videoId de YouTube, el servidor va
     // derecho al video en vez de adivinarlo por nombre.
-    id: p.id.split(":").slice(2).join(":"),
+    id: videoId,
     forzarVideo: p.forzarVideo,
     codigo: codigoPremiumGuardado(),
     token: leerTokenCuenta(),
     evitar,
   }, topeMs);
-  if (!audio) return null;
+  if (!audio) {
+    // Respaldo para un enlace pegado cuando ningún backend del servidor pudo
+    // extraerlo (Yattee sin formatos e Invidious bloqueado desde Cloudflare).
+    // Invidious con `local=true` proxea el stream y el NAVEGADOR lo pide desde
+    // su propia IP; el `<audio>` no necesita CORS y la CSP ya permite `https:`.
+    if (p.forzarVideo && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+      const directo = audioYouTubeDirecto(videoId);
+      p.audioUrl = directo;
+      return { url: directo, duracion: p.duracion, proveedor: "invidious-directo" };
+    }
+    return null;
+  }
   p.audioUrl = audio.url;
   p.canal = audio.canal ?? null;
   if (audio.duracion > 0) p.duracion = audio.duracion;

@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { format, useCurrency } from "@/lib/currency";
 import { formatoCuenta, progresoOferta } from "@/lib/pricing";
 import { useFaseActual } from "@/lib/use-pricing";
-import { anotarCanalCaido, audioDe, buscar, buscarInicial, contenidoDe, pistaDeVideo, precalentarDemoInicial, SUGERIDAS, type Pista } from "@/lib/demo-catalog";
+import { anotarCanalCaido, audioDe, buscar, buscarInicial, contenidoDe, olvidarAudio, pistaDeVideo, precalentarDemoInicial, SUGERIDAS, type Pista } from "@/lib/demo-catalog";
 import { enlaceYouTube } from "@/lib/demo-youtube";
 import { listaYouTubeDemo, videoYouTubeDemo } from "@/lib/demo-api";
 import { consultarDescargas, descargarPista } from "@/lib/descargas-cuenta";
@@ -367,6 +367,7 @@ export default function DemoPlayer({ onCuenta }: Props) {
       // Se recuerda el canal que falló: el próximo clic pide otro en vez de
       // recibir la misma URL rota del caché del servidor.
       const actual = pistaRef.current;
+      if (actual) olvidarAudio(actual);
       if (actual?.canal) {
         anotarCanalCaido(actual.canal);
         const previos = evitarRef.current.get(actual.id) ?? [];

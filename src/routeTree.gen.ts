@@ -18,7 +18,6 @@ import { Route as ApiCatalogoRouteImport } from './routes/api/catalogo'
 import { Route as ApiCuentaRouteImport } from './routes/api/cuenta'
 import { Route as ApiDatosRouteImport } from './routes/api/datos'
 import { Route as ApiDescargarRouteImport } from './routes/api/descargar'
-import { Route as ApiDiagYtRouteImport } from './routes/api/diag-yt'
 import { Route as ApiPresenteRouteImport } from './routes/api/presente'
 import { Route as ApiQrRouteImport } from './routes/api/qr'
 import { Route as ApiRescateRouteImport } from './routes/api/rescate'
@@ -72,11 +71,6 @@ const ApiDescargarRoute = ApiDescargarRouteImport.update({
   path: '/api/descargar',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiDiagYtRoute = ApiDiagYtRouteImport.update({
-  id: '/api/diag-yt',
-  path: '/api/diag-yt',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPresenteRoute = ApiPresenteRouteImport.update({
   id: '/api/presente',
   path: '/api/presente',
@@ -123,7 +117,6 @@ export interface FileRoutesByFullPath {
   '/api/cuenta': typeof ApiCuentaRoute
   '/api/datos': typeof ApiDatosRoute
   '/api/descargar': typeof ApiDescargarRoute
-  '/api/diag-yt': typeof ApiDiagYtRoute
   '/api/presente': typeof ApiPresenteRoute
   '/api/qr': typeof ApiQrRoute
   '/api/rescate': typeof ApiRescateRoute
@@ -142,7 +135,6 @@ export interface FileRoutesByTo {
   '/api/cuenta': typeof ApiCuentaRoute
   '/api/datos': typeof ApiDatosRoute
   '/api/descargar': typeof ApiDescargarRoute
-  '/api/diag-yt': typeof ApiDiagYtRoute
   '/api/presente': typeof ApiPresenteRoute
   '/api/qr': typeof ApiQrRoute
   '/api/rescate': typeof ApiRescateRoute
@@ -162,7 +154,6 @@ export interface FileRoutesById {
   '/api/cuenta': typeof ApiCuentaRoute
   '/api/datos': typeof ApiDatosRoute
   '/api/descargar': typeof ApiDescargarRoute
-  '/api/diag-yt': typeof ApiDiagYtRoute
   '/api/presente': typeof ApiPresenteRoute
   '/api/qr': typeof ApiQrRoute
   '/api/rescate': typeof ApiRescateRoute
@@ -183,7 +174,6 @@ export interface FileRouteTypes {
     | '/api/cuenta'
     | '/api/datos'
     | '/api/descargar'
-    | '/api/diag-yt'
     | '/api/presente'
     | '/api/qr'
     | '/api/rescate'
@@ -202,7 +192,6 @@ export interface FileRouteTypes {
     | '/api/cuenta'
     | '/api/datos'
     | '/api/descargar'
-    | '/api/diag-yt'
     | '/api/presente'
     | '/api/qr'
     | '/api/rescate'
@@ -221,7 +210,6 @@ export interface FileRouteTypes {
     | '/api/cuenta'
     | '/api/datos'
     | '/api/descargar'
-    | '/api/diag-yt'
     | '/api/presente'
     | '/api/qr'
     | '/api/rescate'
@@ -241,7 +229,6 @@ export interface RootRouteChildren {
   ApiCuentaRoute: typeof ApiCuentaRoute
   ApiDatosRoute: typeof ApiDatosRoute
   ApiDescargarRoute: typeof ApiDescargarRoute
-  ApiDiagYtRoute: typeof ApiDiagYtRoute
   ApiPresenteRoute: typeof ApiPresenteRoute
   ApiQrRoute: typeof ApiQrRoute
   ApiRescateRoute: typeof ApiRescateRoute
@@ -313,13 +300,6 @@ declare module '@tanstack/react-router' {
       path: '/api/descargar'
       fullPath: '/api/descargar'
       preLoaderRoute: typeof ApiDescargarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/diag-yt': {
-      id: '/api/diag-yt'
-      path: '/api/diag-yt'
-      fullPath: '/api/diag-yt'
-      preLoaderRoute: typeof ApiDiagYtRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/presente': {
@@ -396,7 +376,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCuentaRoute: ApiCuentaRoute,
   ApiDatosRoute: ApiDatosRoute,
   ApiDescargarRoute: ApiDescargarRoute,
-  ApiDiagYtRoute: ApiDiagYtRoute,
   ApiPresenteRoute: ApiPresenteRoute,
   ApiQrRoute: ApiQrRoute,
   ApiRescateRoute: ApiRescateRoute,
