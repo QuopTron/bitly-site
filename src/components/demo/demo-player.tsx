@@ -220,6 +220,9 @@ export default function DemoPlayer({ onCuenta }: Props) {
   const [topeAbierto, setTopeAbierto] = useState(false);
   /** Reproductor a pantalla completa dentro del marco ("Ahora suena"). */
   const [reproductorAbierto, setReproductorAbierto] = useState(false);
+  /** El miniplayer del marco quedó fuera de la vista al scrollear la página. */
+  const [miniVisible, setMiniVisible] = useState(true);
+  const miniRef = useRef<HTMLDivElement | null>(null);
   /** Cola como ventana emergente, encima del reproductor. */
   const [colaAbierta, setColaAbierta] = useState(false);
   const [codigoAbierto, setCodigoAbierto] = useState(false);
@@ -388,6 +391,24 @@ export default function DemoPlayer({ onCuenta }: Props) {
       el.remove();
     };
   }, []);
+
+  /**
+   * Barra "Ahora suena" fija al pie de la página: aparece cuando el
+   * miniplayer del marco se fue de pantalla y la canción sigue sonando, así
+   * se puede pausar o volver al reproductor desde cualquier sección.
+   */
+  useEffect(() => {
+    const el = miniRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setMiniVisible(true);
+      return;
+    }
+    const obs = new IntersectionObserver(([entrada]) => setMiniVisible(entrada.isIntersecting), {
+      threshold: 0.35,
+    });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [pista]);
 
   /**
    * Desbloqueo de audio para iPhone: en el primer toque de la página se
@@ -1479,7 +1500,7 @@ export default function DemoPlayer({ onCuenta }: Props) {
 
             {/* Miniplayer */}
             {pista && (
-              <div className="relative shrink-0 overflow-hidden border-t border-white/10">
+              <div ref={miniRef} className="relative shrink-0 overflow-hidden border-t border-white/10">
                 {/* Vidrio esmerilado: la carátula se estira detrás y tiñe el panel. */}
                 {pista.caratula && (
                   <img
@@ -1845,6 +1866,86 @@ export default function DemoPlayer({ onCuenta }: Props) {
                 </button>
               )}
             </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      {/* Barra fija "Ahora suena": sólo cuando el mini del marco quedó fuera de
+          la vista. Así la música se controla desde cualquier sección. */}
+      {pista && !miniVisible && !reproductorAbierto && createPortal(
+        <div
+          data-bloqueo-descarga=""
+          className="fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4"
+        >
+          <div className="relative mx-auto flex max-w-3xl items-center gap-2 overflow-hidden rounded-2xl border border-white/10 bg-background/85 p-2 shadow-2xl shadow-black/40 backdrop-blur-xl">
+            {pista.caratula && (
+              <img
+                src={pista.caratula}
+                alt=""
+                aria-hidden
+                className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-20 blur-2xl"
+              />
+            )}
+            <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl ring-1 ring-white/15">
+              {pista.caratula ? (
+                <img src={pista.caratula} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <span
+                  aria-hidden
+                  className="flex h-full w-full items-center justify-center text-[13px] font-black text-primary-foreground"
+                  style={{ backgroundImage: "var(--gradiente-marca)" }}
+                >
+                  {letraDe(pista.titulo)}
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => setReproductorAbierto(true)}
+              className="relative min-w-0 flex-1 text-left"
+            >
+              <span className="block truncate text-[12px] font-bold leading-tight">{pista.titulo}</span>
+              <span className="block truncate text-[10px] leading-tight text-muted-foreground">{pista.artista || "\u00a0"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={alternar}
+              aria-label={t("demoPlayPause")}
+              aria-pressed={sonando}
+              aria-busy={preparando === pista.id || undefined}
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 transition hover:scale-105 active:scale-90"
+            >
+              {preparando === pista.id ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : sonando ? (
+                <Pause className="h-4 w-4" />
+              ) : (
+                <Play className="h-4 w-4 translate-x-0.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => moverse(1)}
+              aria-label={t("demoNext")}
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-muted-foreground ring-1 ring-white/10 transition hover:text-foreground"
+            >
+              <SkipForward className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setReproductorAbierto(true)}
+              aria-label={t("demoPlayerAbrir")}
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-muted-foreground ring-1 ring-white/10 transition hover:text-foreground"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+            <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-white/10">
+              <span
+                className="block h-full bg-gradient-to-r from-primary to-accent transition-[width] duration-300"
+                style={{ width: `${Math.min(100, avanceCirculo * 100)}%` }}
+              />
+            </span>
           </div>
         </div>,
         document.body,

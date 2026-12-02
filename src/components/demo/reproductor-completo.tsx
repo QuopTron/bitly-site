@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   ChevronDown,
@@ -129,12 +129,41 @@ export function ReproductorCompleto({
     mover(e.clientX, e.currentTarget);
   };
 
+  /* Deslizar la barra superior hacia abajo cierra el reproductor. Sólo se
+     inicia desde el encabezado (no desde la lista, que tiene su propio
+     scroll) y se ignora si el dedo cayó sobre un botón. */
+  const inicioArrastre = useRef<number | null>(null);
+  const [arrastre, setArrastre] = useState(0);
+  const alBajar = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button, a, input, [role='slider']")) return;
+    inicioArrastre.current = e.clientY;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const alMoverArrastre = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (inicioArrastre.current === null) return;
+    setArrastre(Math.max(0, e.clientY - inicioArrastre.current));
+  };
+  const alSoltar = () => {
+    const recorrido = arrastre;
+    inicioArrastre.current = null;
+    if (recorrido > 110) {
+      onCerrar();
+      return;
+    }
+    setArrastre(0);
+  };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={t("demoPlayerTitulo")}
-      className={`absolute inset-0 z-40 flex flex-col overflow-hidden rounded-[1.8rem] bg-background/80 backdrop-blur-2xl transition-opacity duration-300 ${
+      style={{
+        transform: arrastre > 0 ? `translate3d(0, ${arrastre}px, 0)` : undefined,
+        opacity: arrastre > 0 ? Math.max(0.35, 1 - arrastre / 600) : undefined,
+        transition: arrastre > 0 ? "none" : undefined,
+      }}
+      className={`absolute inset-0 z-40 flex flex-col overflow-hidden rounded-[1.8rem] bg-background/80 backdrop-blur-2xl transition-[opacity,transform] duration-300 ${
         entrado ? "opacity-100" : "opacity-0"
       }`}
     >
@@ -152,8 +181,15 @@ export function ReproductorCompleto({
       )}
       <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/40 via-background/60 to-background/90" />
 
-      {/* Barra superior */}
-      <div className="relative flex shrink-0 items-center gap-2 px-3 pt-3">
+      {/* Barra superior (arrastrable hacia abajo para cerrar) */}
+      <div
+        className="relative flex shrink-0 touch-none cursor-grab items-center gap-2 px-3 pt-3 active:cursor-grabbing"
+        onPointerDown={alBajar}
+        onPointerMove={alMoverArrastre}
+        onPointerUp={alSoltar}
+        onPointerCancel={alSoltar}
+      >
+        <span aria-hidden className="absolute left-1/2 top-1 h-1 w-9 -translate-x-1/2 rounded-full bg-white/25" />
         <button
           type="button"
           onClick={onCerrar}
@@ -179,10 +215,30 @@ export function ReproductorCompleto({
       <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
         <div className="m-auto flex w-full flex-col items-center gap-3">
         <span
-          className="relative block w-full max-w-[13rem] overflow-hidden rounded-3xl shadow-2xl shadow-black/50 ring-1 ring-white/15 transition duration-500 sm:max-w-[15rem]"
+          className="relative block aspect-square w-full max-w-[15rem] transition duration-500 sm:max-w-[17rem]"
           style={{ transform: entrado ? "scale(1)" : "scale(0.94)", opacity: entrado ? 1 : 0.6 }}
         >
-          <Cover p={pista} clase={`aspect-square h-full w-full ${sonando ? "anim-latido" : ""}`} />
+          <span
+            className="anim-vinilo absolute inset-0 rounded-full shadow-[0_26px_60px_-12px_rgba(0,0,0,0.85)] ring-1 ring-white/10"
+            style={{
+              background:
+                "repeating-radial-gradient(circle at 50% 50%, oklch(0.16 0 0) 0px, oklch(0.16 0 0) 3px, oklch(0.24 0 0) 3px, oklch(0.24 0 0) 5px)",
+              animationPlayState: sonando ? "running" : "paused",
+            }}
+          >
+            <span className="absolute inset-[24%] overflow-hidden rounded-full ring-1 ring-white/15">
+              <Cover p={pista} clase="h-full w-full" />
+            </span>
+            <span
+              aria-hidden
+              className="absolute left-1/2 top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-background ring-2 ring-black/50"
+            />
+          </span>
+          {/* Brillo fijo: no gira con el disco, así la luz no da vueltas. */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-full bg-[radial-gradient(circle_at_32%_22%,rgba(255,255,255,0.2),transparent_42%)]"
+          />
         </span>
 
         <div className="w-full max-w-[22rem] text-center">

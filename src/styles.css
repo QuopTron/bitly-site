@@ -409,6 +409,13 @@
   50%      { transform: scale(1.035); }
 }
 
+/* El disco gira como un vinilo. Se pausa con `animation-play-state`, así
+   retoma desde el mismo ángulo en vez de saltar al empezar de nuevo. */
+@keyframes bit-vinilo {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
 /* Barra de espera del audio: un bloque que viaja de izquierda a derecha.
    Sólo `transform`, así el compositor no repinta la fila en cada frame. */
 @keyframes bit-espera {
@@ -717,6 +724,12 @@
 
   /* Carátula del reproductor grande latiendo al ritmo lento de la canción. */
   .anim-latido { animation: bit-latido 5.5s ease-in-out infinite; }
+
+  /* Disco de vinilo del reproductor grande. 18 s por vuelta: lento, hipnótico. */
+  .anim-vinilo {
+    animation: bit-vinilo 18s linear infinite;
+    will-change: transform;
+  }
 
   /* El aro de una tarjeta respira: cambia sólo la opacidad del ring, así el
      contenido de adentro nunca se repinta ni se lava con un barrido. */
