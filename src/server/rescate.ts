@@ -40,9 +40,12 @@
  *          (`scripts/backend-yt-dlp.mjs`, `pnpm yt-dlp`). Va PRIMERO para el
  *          audio cuando está configurado: en la misma máquina resuelve en ~7 s;
  *        · Invidious directo (`INVIDIOUS_URLS`): búsqueda PRINCIPAL en
- *          producción. Para AUDIO queda apagado por defecto
- *          (`INVIDIOUS_AUDIO_DIRECTO=1` lo habilita): sus URLs llevan la IP del
- *          worker y el navegador puede recibir 403/HTML.
+ *          producción. Para AUDIO se usa como RESPALDO del video exacto con
+ *          `local=true` (la instancia proxea el stream, así que el navegador no
+ *          recibe una URL atada a la IP del worker). El audio "directo" sin
+ *          proxy queda apagado por defecto (`INVIDIOUS_AUDIO_DIRECTO=1` lo
+ *          habilita): esas URLs llevan la IP del worker y el navegador puede
+ *          recibir 403/HTML. `INVIDIOUS_AUDIO_PROXY=0` apaga el respaldo.
  *        · `YATTEE_URL` (+ `YATTEE_AUTH` "user:pass"): canal de audio. Busca
  *          (`/api/v1/search`), extrae con `player-client=web_embedded` y
  *          devuelve un stream FIRMADO de su relay (`/proxy/relay`).
@@ -1725,6 +1728,17 @@ function invidiousAudioDirecto(): boolean {
   return /^(1|true|si|sí)$/i.test((process.env.INVIDIOUS_AUDIO_DIRECTO ?? "").trim());
 }
 
+/**
+ * Respaldo de Invidious con `local=true` para un videoId exacto. A diferencia
+ * del audio "directo", la instancia proxea el stream y la URL queda en SU host:
+ * sirve desde cualquier navegador. Viene encendido porque es el único camino
+ * cuando Yattee no logra extraer un video concreto; `INVIDIOUS_AUDIO_PROXY=0`
+ * lo apaga.
+ */
+function invidiousAudioProxy(): boolean {
+  return !/^(0|false|no)$/i.test((process.env.INVIDIOUS_AUDIO_PROXY ?? "").trim());
+}
+
 /** Cuarentena por base: un Render en OOM no se reintenta en cada canción. */
 const YATTEE_CAIDO_MS = 60_000;
 const yatteeCaidos = new Map<string, number>();
@@ -2226,6 +2240,94 @@ async function rescatarEnInvidious(
 }
 
 /**
+ * Respaldo para un videoId EXACTO: pide el video a Invidious con `local=true`,
+ * elige su mejor formato de audio y exige que la URL quede en el host de la
+ * instancia (proxy). Si la instancia devuelve una URL de googlevideo, se
+ * descarta: quedaría firmada con la IP del worker y fallaría en el navegador.
+ *
+ * Antes de devolverla se pide un byte con Range: una instancia que dice tener
+ * formatos pero responde 403/HTML no debe llegar al `<audio>`.
+ */
+async function rescatarEnInvidiousProxy(
+  p: PeticionAudio,
+): Promise<{ stream: string; duracion: number } | null> {
+  const videoId = (p.videoId ?? "").trim();
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+
+  for (const base of invidiousVivas()) {
+    try {
+      const video = await pedirInvidious<VideoYattee>(
+        base,
+        `/api/v1/videos/${encodeURIComponent(videoId)}?local=true`,
+        10_000,
+      );
+      const formatos = (video?.adaptiveFormats ?? []).filter(
+        (f) => f.url && (f.type ?? "").startsWith("audio/"),
+      );
+      if (formatos.length === 0) {
+        console.warn(
+          `[yt] invidious-proxy ${base}: sin audio (estado ${ultimoEstadoInvidious}, ${
+            video?.adaptiveFormats?.length ?? 0
+          } formatos)`,
+        );
+        continue;
+      }
+
+      const universales = formatos.filter((f) => /mp4|m4a/.test(f.type ?? ""));
+      const resto = formatos.filter((f) => !/mp4|m4a/.test(f.type ?? ""));
+      const candidatos = [
+        ...universales.sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0)),
+        ...resto.sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0)),
+      ].slice(0, 6);
+
+      let stream: URL | null = null;
+      for (const formato of candidatos) {
+        if (!formato.url) continue;
+        const url = new URL(String(formato.url), base);
+        // Una URL de googlevideo quedaría atada a la IP del worker.
+        if (url.host !== new URL(base).host) continue;
+
+        const control = new AbortController();
+        const reloj = setTimeout(() => control.abort(), 5_000);
+        try {
+          const res = await fetch(url, {
+            headers: {
+              Range: "bytes=0-1",
+              // nginx delante de Invidious rechaza (403) un UA vacío como el de
+              // fetch; el navegador manda uno real, igual que este.
+              "User-Agent": "Bitly/1.0 (+https://bitly-site.pages.dev)",
+            },
+            signal: control.signal,
+          });
+          await res.body?.cancel().catch(() => {});
+          if (res.ok || res.status === 206) {
+            stream = url;
+            break;
+          }
+          console.warn(
+            `[yt] invidious-proxy ${base}: ${formato.type} ${formato.bitrate} -> ${res.status}`,
+          );
+        } catch {
+          // Formato caído: se prueba el siguiente.
+        } finally {
+          clearTimeout(reloj);
+        }
+      }
+      if (!stream) continue;
+
+      console.warn(`[yt] invidious-proxy ${base} video ${videoId}`);
+      return {
+        stream: stream.toString(),
+        duracion: Math.max(0, Math.round(Number(video?.lengthSeconds ?? 0))),
+      };
+    } catch (e) {
+      console.warn(`[yt] invidious-proxy ${base}: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return null;
+}
+
+/**
  * Pide el audio COMPLETO a yattee: busca la pista, elige el resultado cuya
  * duración coincide (±40 s, como el backend local) y devuelve el mejor formato
  * de AUDIO de su relay firmado (`proxy=true&proxy_mode=relay`): el navegador
@@ -2538,6 +2640,17 @@ async function rescatarYouTube(p: PeticionAudio): Promise<{ stream: string; dura
     if (propio) return propio;
   }
 
+  // Enlace pegado: Yattee puede no tener formatos para ese video concreto (su
+  // instancia no lo extrae) aunque otra sí. El proxy de Invidious resuelve el
+  // videoId EXACTO sin buscar candidatos, así que va antes de Yattee cuando el
+  // visitante pidió ese video.
+  let proxyInvidious = false;
+  if (p.forzarVideo && invidiousAudioProxy()) {
+    proxyInvidious = true;
+    const directo = await rescatarEnInvidiousProxy(p).catch(() => null);
+    if (directo) return directo;
+  }
+
   if (cfg.yattees.length > 0) {
     // Gracia corta: el despertador del sitio (demoDespertar) ya le da 40 s al
     // arranque desde que se abre la demo. Si el audio entrara a esperar otro
@@ -2558,6 +2671,13 @@ async function rescatarYouTube(p: PeticionAudio): Promise<{ stream: string; dura
       // del mismo repo tampoco la va a tener: no se paga otro timeout.
       if (!falloYattee()) break;
     }
+  }
+
+  // Red de seguridad para pistas de YouTube Music (también traen videoId)
+  // cuando Yattee no logró extraerlas.
+  if (!proxyInvidious && invidiousAudioProxy() && p.videoId) {
+    const directo = await rescatarEnInvidiousProxy(p).catch(() => null);
+    if (directo) return directo;
   }
 
   if (invidiousAudioDirecto()) {
