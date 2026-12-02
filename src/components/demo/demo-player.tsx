@@ -264,9 +264,13 @@ export default function DemoPlayer({ onCuenta }: Props) {
         connection?: { saveData?: boolean; effectiveType?: string };
       }).connection;
       const lento = Boolean(red?.saveData) || /(^|-)2g$/.test(red?.effectiveType ?? "");
-      el.preload = lento ? "metadata" : "auto";
-      el.src = resuelto.url;
-      el.load();
+      try {
+        el.preload = lento ? "metadata" : "auto";
+        el.src = resuelto.url;
+        el.load();
+      } catch {
+        // iOS puede ignorar la precarga sin gesto; el clic sigue funcionando.
+      }
     });
     void buscarInicial()
       .then((r) => {
@@ -548,14 +552,23 @@ export default function DemoPlayer({ onCuenta }: Props) {
       // cuarto alarga la espera y casi no suma chances (los canales restantes
       // suelen compartir la misma caída de red o de identidad).
       for (let intento = 0; intento < 3 && audio?.url; intento++) {
-        el.pause();
-        el.preload = "auto";
-        el.src = audio.url;
-        el.load();
+        const mismaFuente =
+          el.src === audio.url &&
+          !el.error &&
+          !el.ended &&
+          el.readyState >= HTMLMediaElement.HAVE_METADATA;
+        if (mismaFuente) {
+          el.preload = "auto";
+        } else {
+          el.pause();
+          el.preload = "auto";
+          el.src = audio.url;
+          el.load();
+        }
         // Lo que suena se pinta ANTES de esperar al navegador: la barra y el
         // miniplayer aparecen junto con el audio, no un instante después.
         setPista(p);
-        setAvance(0);
+        if (!mismaFuente) setAvance(0);
         if (await arrancar(el)) {
           p.audioUrl = audio.url;
           p.canal = audio.canal ?? null;
