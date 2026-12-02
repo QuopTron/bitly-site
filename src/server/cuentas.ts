@@ -1449,6 +1449,64 @@ export const confirmarCambio = createServerFn({ method: "POST" })
     });
   });
 
+/**
+ * Reenvía el código de un cambio que quedó pendiente (clave, usuario o correo).
+ *
+ * No pide la contraseña otra vez: la sesión ya está probada y sólo se reemplaza
+ * el código viejo por uno nuevo con su propio cupo. Sirve para el caso típico de
+ * «el correo tardó y el código venció», sin reiniciar todo el trámite.
+ */
+export type ResultadoReenvioCambio =
+  | { ok: true; enviado: boolean }
+  | { ok: false; motivo: "sesion" | "datos" | "limite" | "servidor" };
+
+export const reenviarCambio = createServerFn({ method: "POST" })
+  .validator((d: { token?: unknown; tipo?: unknown }) => d)
+  .handler(async ({ data }): Promise<ResultadoReenvioCambio> => {
+    const cuenta = await cuentaDeToken(limpiar(data?.token, 500));
+    if (!cuenta) return { ok: false, motivo: "sesion" };
+    const tipo = limpiar(data?.tipo, 10);
+    if (tipo !== "clave" && tipo !== "usuario" && tipo !== "correo") {
+      return { ok: false, motivo: "datos" };
+    }
+    if (!hayCupo(await claveDeIntento(`reenviar-cambio|${cuenta.id}|${tipo}`), 4)) {
+      return { ok: false, motivo: "limite" };
+    }
+
+    return conCerrojo(`cuenta:${cuenta.id}`, async () => {
+      try {
+        const cuentas = await leerCuentas();
+        const indice = cuentas.findIndex((c) => c.id === cuenta.id);
+        if (indice < 0) return { ok: false, motivo: "sesion" };
+        const actual = cuentas[indice];
+        const pendiente = actual.pendiente;
+        if (!pendiente || pendiente.tipo !== tipo) return { ok: false, motivo: "datos" };
+
+        const codigo = codigoAzar();
+        const actualizada: CuentaGuardada = {
+          ...actual,
+          pendiente: {
+            ...pendiente,
+            hash: await hashCodigo(actual.id, codigo),
+            expira: Date.now() + CODIGO_TTL_MS,
+            intentos: 0,
+          },
+          actualizado: new Date().toISOString(),
+        };
+        const siguiente = cuentas.slice();
+        siguiente[indice] = actualizada;
+        const ok = await guardar(siguiente, `cuenta ${actual.id}: código de ${tipo} reenviado`);
+        if (!ok) return { ok: false, motivo: "servidor" };
+
+        const enviado = await enviarCodigo(actualizada, tipo, codigo);
+        return { ok: true, enviado };
+      } catch (e) {
+        console.error("[cuentas] no se pudo reenviar el código:", e instanceof Error ? e.message : e);
+        return { ok: false, motivo: "servidor" };
+      }
+    });
+  });
+
 /* ── Baja de la propia cuenta ─────────────────────────────────────────── */
 
 export const eliminarCuenta = createServerFn({ method: "POST" })

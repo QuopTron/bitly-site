@@ -20,6 +20,7 @@ import {
   leerTokenCuenta,
   quitarTokenCuenta,
 } from "@/lib/cuentas-cliente";
+import NivelBadge from "@/components/ui/nivel-badge";
 import { iniciarSesion } from "@/server/cuentas";
 import {
   panelRevendedor,
@@ -231,12 +232,8 @@ function Clientes({ clientes }: { clientes: ClienteRevendedor[] }) {
                   </span>
                 ) : c.eliminada ? (
                   <span className="text-[10px] text-muted-foreground">baja</span>
-                ) : c.premium ? (
-                  <span className="inline-flex items-center gap-1 text-[10px] text-primary">
-                    <Gem className="h-3 w-3" aria-hidden /> activo
-                  </span>
                 ) : (
-                  <span className="text-[10px] text-muted-foreground">sin premium</span>
+                  <NivelBadge nivel={c.premium ? "premium" : "free"} />
                 )}
               </td>
             </tr>

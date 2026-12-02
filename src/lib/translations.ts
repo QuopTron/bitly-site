@@ -434,6 +434,9 @@ export const DICT: Record<string, [string, string]> = {
   installPhoneTipTitle: ["Si después fallan las descargas",         "If downloads fail afterwards"],
   installPhoneTipDesc:  ["En Android 13 o superior dale el permiso «Música y audio» en Ajustes › Apps › Bitly › Permisos.",
                                                                     "On Android 13+ grant the \"Music and audio\" permission in Settings › Apps › Bitly › Permissions."],
+  installPhoneHuaweiTitle:["¿Tenés Huawei u Honor?",                "On a Huawei or Honor phone?"],
+  installPhoneHuaweiDesc: ["No hace falta Google Play: el APK se instala igual. Si aparece «Modo puro» o el aviso de origen desconocido, andá a Ajustes › Seguridad › Instalar apps externas y permitilo para el navegador o Archivos. Después tocá el APK y seguí los pasos.",
+                                                                    "No Google Play needed: the APK installs the same way. If «Pure Mode» or the unknown-source warning shows up, go to Settings › Security › Install external apps and allow it for your browser or Files. Then tap the APK and follow the steps."],
 
   // ── Guía: PC ──
   installPCIntro:       ["El instalador de Windows: tres clics y ya está.",
@@ -470,6 +473,9 @@ export const DICT: Record<string, [string, string]> = {
   installIOSNoteTitle:  ["Por qué no se instala con un toque",     "Why one tap isn't enough"],
   installIOSNoteDesc:   ["Apple solo permite instalar apps de la App Store o firmadas. Como Bitly no está ahí, hay que firmarla una vez: con TrollStore (sin PC) o con Sideloadly (con PC o Mac).",
                                                                     "Apple only allows App Store or signed apps. Since Bitly isn't there, it has to be signed once: with TrollStore (no PC) or Sideloadly (with a PC or Mac)."],
+  installIOSPwaTitle:   ["Sin PC: sumala a la pantalla de inicio",  "No PC: add it to your home screen"],
+  installIOSPwaDesc:    ["Abrí el sitio en Safari, tocá Compartir › «Añadir a pantalla de inicio» y listo: queda como app, sin firmar nada. Es el camino más rápido en iPhone.",
+                                                                    "Open the site in Safari, tap Share › «Add to Home Screen» and you're done: it stays as an app, no signing needed. The fastest path on iPhone."],
   installIOSReqTitle:   ["TrollStore funciona en:",                 "TrollStore works on:"],
   installIOSReq1:       ["iOS 14.0 beta 1 a 16.6.1",               "iOS 14.0 beta 1 to 16.6.1"],
   installIOSReq2:       ["iOS 17.0 (incluidas las betas)",        "iOS 17.0 (betas included)"],
@@ -974,7 +980,7 @@ export const DICT: Record<string, [string, string]> = {
   cuentaCorreoNuevo:    ["Correo nuevo",                             "New email"],
   cuentaCorreoIgual:    ["Ese es el correo que ya tenés.",           "That's already your email."],
   cuentaErrorCorreoOcupado:["Ese correo ya lo usa otra cuenta. Probá con otro.", "That email is used by another account. Try another."],
-  cuentaCambioCorreoEnviado:["Te mandamos un código al correo nuevo. Pegalo para confirmar el cambio.", "We sent a code to the new email. Paste it to confirm the change."],
+  cuentaCambioCorreoEnviado:["Te mandamos un código a {correo}. Revisá esa bandeja (y el spam) para confirmar el cambio.", "We sent a code to {correo}. Check that inbox (and spam) to confirm the change."],
   cuentaCambioCorreoListo:["Correo cambiado a {correo}.",            "Email changed to {correo}."],
   cuentaClaveActual:    ["Contraseña actual",                        "Current password"],
   cuentaClaveNueva:     ["Contraseña nueva",                         "New password"],

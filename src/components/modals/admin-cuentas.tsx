@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   CircleDot,
   Eye,
-  Gem,
   Gift,
   RefreshCw,
   Search,
@@ -17,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import NivelBadge from "@/components/ui/nivel-badge";
 import { adminCuentas, type CuentaAdmin, type ResumenCuentas } from "@/server/cuentas";
 import { regalarPremium } from "@/server/asignaciones";
 import { buscarEnPanel, type ResultadoBusquedaPanel } from "@/server/panel";
@@ -241,11 +241,7 @@ export default function AdminCuentas({ codigo }: { codigo: string }) {
                     <UserRound className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
                     <span className="max-w-[45%] truncate font-semibold text-foreground">@{c.usuario}</span>
                     <span className="max-w-[40%] truncate text-muted-foreground">{c.correo}</span>
-                    {c.premium && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">
-                        <Gem className="h-2.5 w-2.5" aria-hidden /> {t("adminUsuariosPremium")}
-                      </span>
-                    )}
+                    <NivelBadge nivel={c.premium ? "premium" : "free"} />
                     {c.invitada && (
                       <span className="rounded-full border border-border px-1.5 py-0.5 text-[9px] text-muted-foreground">
                         {t("adminUsuariosInvitada")}
@@ -384,11 +380,7 @@ export default function AdminCuentas({ codigo }: { codigo: string }) {
                     <Smartphone className="h-2.5 w-2.5" aria-hidden /> {t("adminUsuariosApp")}
                   </span>
                 )}
-                {c.premium && (
-                  <span className="inline-flex items-center gap-0.5 rounded-full border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">
-                    <Gem className="h-2.5 w-2.5" aria-hidden /> {t("adminUsuariosPremium")}
-                  </span>
-                )}
+                <NivelBadge nivel={c.premium ? "premium" : "free"} />
                 {c.debeCambiarClave && !c.eliminada && (
                   <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-500">
                     {t("adminUsuariosDebeCambiar")}

@@ -38,6 +38,7 @@ import {
   iniciarSesion,
   miCuenta,
   registrarCuenta,
+  reenviarCambio,
   reenviarConfirmacion,
   solicitarCambio,
   type CuentaPublica,
@@ -567,7 +568,10 @@ export default function CuentaModal({ open, onClose }: Props) {
         tipo,
         etapa: "confirmar",
         codigo: "",
-        aviso: tipo === "correo" ? t("cuentaCambioCorreoEnviado") : t("cuentaCambioEnviado"),
+        aviso:
+          tipo === "correo"
+            ? t("cuentaCambioCorreoEnviado").replace("{correo}", nuevoCorreo.trim())
+            : t("cuentaCambioEnviado"),
         error: null,
         ocupado: false,
       });
@@ -609,6 +613,31 @@ export default function CuentaModal({ open, onClose }: Props) {
       if (cambio.tipo === "clave") setDebeCambiar(false);
       setError(null);
       await cargar(r.token);
+    } catch {
+      setCambio({ ...cambio, ocupado: false, error: t("cuentaErrorServidor") });
+    }
+  };
+
+  const reenviarElCambio = async () => {
+    const token = leerTokenCuenta();
+    if (!token || !cambio) return;
+    setCambio({ ...cambio, ocupado: true, error: null });
+    try {
+      const r = await reenviarCambio({ data: { token, tipo: cambio.tipo } });
+      if (!r.ok) {
+        setCambio({
+          ...cambio,
+          ocupado: false,
+          error:
+            r.motivo === "limite"
+              ? t("cuentaErrorLimite")
+              : r.motivo === "datos"
+                ? t("cuentaErrorExpirado")
+                : t("cuentaErrorServidor"),
+        });
+        return;
+      }
+      setCambio({ ...cambio, ocupado: false, error: null, aviso: t("cuentaConfirmarReenviado") });
     } catch {
       setCambio({ ...cambio, ocupado: false, error: t("cuentaErrorServidor") });
     }
@@ -1355,6 +1384,14 @@ export default function CuentaModal({ open, onClose }: Props) {
                   >
                     {cambio.ocupado ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
                     {t("cuentaConfirmarCambio")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void reenviarElCambio()}
+                    disabled={cambio.ocupado}
+                    className={chico}
+                  >
+                    {t("cuentaConfirmarReenviar")}
                   </button>
                   {!debeCambiar && (
                     <button type="button" onClick={() => setCambio(null)} className={chico}>
