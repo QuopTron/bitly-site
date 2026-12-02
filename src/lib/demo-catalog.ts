@@ -307,7 +307,9 @@ async function resolverAudio(
     token: leerTokenCuenta(),
     evitar,
   }, topeMs);
-  if (!audio) {
+  // El servidor también contesta `{ motivo }` cuando ningún canal encontró
+  // audio: sin `url` no hay nada que reproducir, aunque el objeto sea truthy.
+  if (!audio?.url) {
     // Respaldo para un enlace pegado cuando ningún backend del servidor pudo
     // extraerlo (Yattee sin formatos e Invidious bloqueado desde Cloudflare).
     // Invidious con `local=true` proxea el stream y el NAVEGADOR lo pide desde
@@ -315,9 +317,14 @@ async function resolverAudio(
     if (p.forzarVideo && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
       const directo = audioYouTubeDirecto(videoId);
       p.audioUrl = directo;
-      return { url: directo, duracion: p.duracion, proveedor: "invidious-directo" };
+      return {
+        url: directo,
+        duracion: p.duracion,
+        proveedor: "invidious-directo",
+        motivo: audio?.motivo,
+      };
     }
-    return null;
+    return audio ?? null;
   }
   p.audioUrl = audio.url;
   p.canal = audio.canal ?? null;
