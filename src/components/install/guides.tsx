@@ -261,6 +261,10 @@ export function GuiaCelular({ conCapturas = false }: { conCapturas?: boolean }) 
         <Aviso tono="atencion" titulo={t("installPhoneTipTitle")}>
           {t("installPhoneTipDesc")}
         </Aviso>
+
+        <Aviso tono="info" titulo={t("installPhoneHuaweiTitle")}>
+          {t("installPhoneHuaweiDesc")}
+        </Aviso>
       </div>
     </div>
   );
@@ -366,6 +370,10 @@ export function GuiaIOS({ conCapturas = false }: { conCapturas?: boolean }) {
     <div className="guia-grid guia-ios grid gap-6 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] md:items-start">
       <div className="min-w-0 space-y-4 lg:sticky lg:top-24">
         <p className="guia-intro text-sm leading-relaxed text-muted-foreground">{t("installIOSIntro")}</p>
+
+        <Aviso tono="info" titulo={t("installIOSPwaTitle")}>
+          {t("installIOSPwaDesc")}
+        </Aviso>
 
         <Aviso tono="info" titulo={t("installIOSNoteTitle")}>
           {t("installIOSNoteDesc")}
