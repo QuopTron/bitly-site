@@ -45,6 +45,11 @@ export type Pista = {
   canal: "monochrome" | "stash-relay" | "stash-tidal" | "bandcamp" | "youtube" | null;
   /** Vino del catálogo de respaldo (la extensión no pudo responder). */
   respaldada: boolean;
+  /**
+   * El visitante pegó el enlace de este video: se reproduce ESE video, sin
+   * buscar una "mejor" coincidencia en los catálogos.
+   */
+  forzarVideo?: boolean;
 };
 
 export type ResultadoDemo = {
@@ -74,6 +79,32 @@ function desdeItem(item: Item, ext: ExtensionId, respaldada: boolean): Pista {
     audioUrl: null,
     canal: null,
     respaldada,
+  };
+}
+
+/**
+ * Pista sintética para un enlace pegado. Lleva `forzarVideo` para que el
+ * servidor resuelva ESE videoId y no la canción que los catálogos crean
+ * parecida (versión de estudio, cover o directo).
+ */
+export function pistaDeVideo(
+  videoId: string,
+  meta: { titulo: string; artista: string; caratula: string | null; duracion: number } | null,
+): Pista {
+  return {
+    id: `ytmusic-spotiflac:track:${videoId}`,
+    ext: "ytmusic-spotiflac",
+    tipo: "track",
+    titulo: meta?.titulo.trim() || "",
+    artista: meta?.artista.trim() || "YouTube",
+    album: "",
+    caratula: meta?.caratula ?? null,
+    duracion: Math.max(0, meta?.duracion ?? 0),
+    isrc: null,
+    audioUrl: null,
+    canal: null,
+    respaldada: false,
+    forzarVideo: true,
   };
 }
 
@@ -238,6 +269,7 @@ async function resolverAudio(
     // El id sin `ext:tipo:`: si es un videoId de YouTube, el servidor va
     // derecho al video en vez de adivinarlo por nombre.
     id: p.id.split(":").slice(2).join(":"),
+    forzarVideo: p.forzarVideo,
     codigo: codigoPremiumGuardado(),
     token: leerTokenCuenta(),
     evitar,

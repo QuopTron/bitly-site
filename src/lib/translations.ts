@@ -649,7 +649,7 @@ export const DICT: Record<string, [string, string]> = {
                                                                     "Search and really listen, with the same sources as the app. "
                         + "A free account lifts the limit (standard quality); Premium unlocks "
                         + "lossless FLAC."],
-  demoSearchPlaceholder:["Canciones, artistas o álbumes…",         "Songs, artists or albums…"],
+  demoSearchPlaceholder:["Canciones, artistas o un enlace de YouTube…", "Songs, artists or a YouTube link…"],
   demoSearchBtn:        ["Buscar",                                 "Search"],
   demoSearching:        ["Buscando…",                              "Searching…"],
   demoIdle:             ["Escribí algo o probá con una sugerencia", "Type something or try a suggestion"],
@@ -708,6 +708,7 @@ export const DICT: Record<string, [string, string]> = {
                                                                   "Too many searches in a row. Wait a minute."],
   demoAudioNone:        ["No pudimos traer el audio de esa pista. Si es folklore o un tema de nicho, el canal de YouTube puede estar caído: probá otra o reintentá en unos minutos.",
                                                                   "We couldn't fetch that track's audio. For niche music the YouTube channel may be down: try another one or retry in a few minutes."],
+  demoYoutubeVideo:     ["Video de YouTube",                       "YouTube video"],
   demoCargandoAudio:    ["Buscando el audio…",                      "Finding the audio…"],
   demoAudioTarda:       ["Está tardando más de lo normal. Podés tocar otra pista mientras tanto.",
                                                                   "This is taking longer than usual. You can tap another track meanwhile."],

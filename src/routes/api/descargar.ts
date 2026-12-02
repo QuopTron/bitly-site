@@ -188,6 +188,7 @@ export const Route = createFileRoute("/api/descargar")({
           ext: url.searchParams.get("ext"),
           id: id ?? undefined,
           videoId,
+          forzarVideo: url.searchParams.get("forzarVideo") === "1" && Boolean(videoId),
           calidad,
         };
 

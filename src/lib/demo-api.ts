@@ -12,7 +12,15 @@
  * renueva la sesión y reintenta UNA vez.
  */
 
-import { demoAbrir, demoBuscar, demoClave, demoLetras, demoRescatar } from "@/server/demo-proxy";
+import {
+  demoAbrir,
+  demoBuscar,
+  demoClave,
+  demoLetras,
+  demoRescatar,
+  demoVideoYouTube,
+  type VideoYouTube,
+} from "@/server/demo-proxy";
 import type { Letras, PeticionLetras } from "@/server/letras";
 import type { Item, TipoResultado } from "@/server/extensions";
 import {
@@ -45,6 +53,11 @@ export type PistaParaAudio = {
    * nombre, que en el nicho no siempre encuentra la única copia que existe.
    */
   id?: string | null;
+  /**
+   * El visitante pegó el enlace de un video: hay que servir ESE audio en vez de
+   * adivinar la grabación por título/ISRC.
+   */
+  forzarVideo?: boolean;
   /**
    * Código Premium guardado en este navegador. NO decide nada por sí solo: el
    * servidor lo verifica contra el registro y con eso elige FLAC o calidad
@@ -194,6 +207,19 @@ export async function rescatarDemo(
       respuesta = await pedirRescate(pista, topeMs);
     }
     return respuesta;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Metadata de un video pegado como enlace. Vive en el servidor porque el
+ * navegador no puede consultar YouTube por CORS; si falla, devuelve `null` y la
+ * pista igual se puede reproducir por su videoId.
+ */
+export async function videoYouTubeDemo(videoId: string): Promise<VideoYouTube | null> {
+  try {
+    return (await demoVideoYouTube({ data: { videoId } })) as VideoYouTube | null;
   } catch {
     return null;
   }

@@ -97,6 +97,12 @@ export type PeticionAudio = {
   /** VideoId de YouTube ya normalizado por `demo-proxy` (11 caracteres). */
   videoId?: string | null;
   /**
+   * El visitante pegó ese video: hay que servir ESE audio y no "lo que el
+   * catálogo crea que es la misma canción". Cuando viene, se salta la identidad
+   * por catálogo y se resuelve directo el videoId.
+   */
+  forzarVideo?: boolean;
+  /**
    * Calidad a servir. La decide el SERVIDOR (`demo-proxy`): "flac" sólo para
    * quien acredita Premium, "estandar" para el resto. "estandar" manda primero
    * por YouTube (AAC ~128 kbps) y sólo cae al canal sin pérdida si ese backend
@@ -164,6 +170,7 @@ function claveDe(p: PeticionAudio): string {
     // compartían caché y una podía servir el audio de la otra (el remix).
     p.id ?? "",
     p.videoId ?? "",
+    p.forzarVideo ? "forzado" : "",
     (p.ext ?? "").toLowerCase(),
     p.calidad ?? "flac",
   ].join("|");
@@ -1887,6 +1894,12 @@ const TIMEOUT_YT_BUSQUEDA_MS = 15_000;
 const TTL_YT_ENLACE_MS = 60 * 60 * 1000;
 /** Mismo margen de duración del backend local: ±40 s sobre el catálogo. */
 const MARGEN_DURACION_YT_S = 40;
+/**
+ * Desvío máximo tolerado cuando la duración del catálogo es conocida. Más que
+ * esto no es "otra edición": es otro video (un mix de una hora, un directo, un
+ * "1 hour loop"). Antes sólo restaba puntos y podía ganar igual.
+ */
+const DESVIO_MAXIMO_YT_S = 120;
 const DURACION_MINIMA_YT_S = 60;
 /** Canciones, no sesiones en vivo ni mixes: 20 minutos es un techo generoso. */
 const DURACION_MAXIMA_YT_S = 20 * 60;
@@ -2226,10 +2239,12 @@ function puntuarCandidatoYattee(
   const dur = Number(c.lengthSeconds ?? 0);
   if (objetivo > 0 && dur > 0) {
     const dif = Math.abs(dur - objetivo);
+    // Si se conoce la duración, un desvío enorme descarta el candidato: es otro
+    // video, no una variante de la misma grabación.
+    if (dif > DESVIO_MAXIMO_YT_S) return Number.NEGATIVE_INFINITY;
     if (dif <= 10) punto += 90;
     else if (dif <= MARGEN_DURACION_YT_S) punto += 45;
-    else if (dif <= 90) punto += 10;
-    else punto -= Math.min(60, Math.round(dif / 3));
+    else punto += 10;
   }
   return punto;
 }
@@ -2999,7 +3014,7 @@ async function resolverAudioInterno(
 
   // En paralelo desde ya (sin título el backend rechazaría igual): ver doc.
   const ytParalelo =
-    titulo && !evitar.has("youtube")
+    !p.forzarVideo && titulo && !evitar.has("youtube")
       ? rescatarYouTube({ ...p, titulo, artista, album, duracionMs })
       : Promise.resolve(null);
 
@@ -3013,14 +3028,6 @@ async function resolverAudioInterno(
   // ese ISRC, es la misma grabación por definición (el código es único).
   const isrcPista = bienFormado ? isrcPedido : null;
   const pedido = { ...p, titulo, artista, album, duracionMs };
-
-  // Tidal arranca YA, en paralelo con la identidad y con Monochrome. Antes
-  // esperaba a que venciera el tramo sin pérdida (6 s) y recién ahí empezaba su
-  // propia búsqueda (~1-2 s): con Qobuz pausado eso era tiempo muerto.
-  const tidalParalelo =
-    !evitar.has("stash-tidal") && titulo
-      ? conTope(rescatarStashTidal(pedido), PRESUPUESTO_TIDAL_MS).catch(() => null)
-      : Promise.resolve(null);
 
   /** Enlace del canal YouTube (completo, del propio backend), ya cacheado. */
   const devolverYouTube = (yt: { stream: string; duracion: number }): AudioResuelto => {
@@ -3045,6 +3052,29 @@ async function resolverAudioInterno(
       isrc: enlace.isrc,
     };
   };
+
+  // Enlace pegado por el visitante: ESE video es la identidad. No se consulta
+  // el catálogo (podría devolver otra versión de la misma canción) ni se gasta
+  // cupo de otros canales; se resuelve el videoId directo.
+  if (p.forzarVideo && p.videoId) {
+    anotar("video-directo");
+    const yt = await conTope(rescatarYouTube(pedido), TOPE_YT_FINAL_MS).catch(() => null);
+    if (!yt) {
+      motivoUltimoRescate = "youtube-sin-audio";
+      anotar("video-directo-sin-audio");
+      return null;
+    }
+    anotar(`gana=youtube-directo@${Date.now() - t0}ms`);
+    return devolverYouTube(yt);
+  }
+
+  // Tidal arranca YA, en paralelo con la identidad y con Monochrome. Antes
+  // esperaba a que venciera el tramo sin pérdida (6 s) y recién ahí empezaba su
+  // propia búsqueda (~1-2 s): con Qobuz pausado eso era tiempo muerto.
+  const tidalParalelo =
+    !evitar.has("stash-tidal") && titulo
+      ? conTope(rescatarStashTidal(pedido), PRESUPUESTO_TIDAL_MS).catch(() => null)
+      : Promise.resolve(null);
 
   type Cand = { id: string; duracionMs: number; isrc: string | null; proveedor: string };
   const porIsrc = isrcConfiable ?? isrcPista;

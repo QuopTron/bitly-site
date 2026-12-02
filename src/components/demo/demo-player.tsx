@@ -8,7 +8,9 @@ import { useI18n } from "@/lib/i18n";
 import { format, useCurrency } from "@/lib/currency";
 import { formatoCuenta, progresoOferta } from "@/lib/pricing";
 import { useFaseActual } from "@/lib/use-pricing";
-import { anotarCanalCaido, audioDe, buscar, buscarInicial, contenidoDe, precalentarDemoInicial, SUGERIDAS, type Pista } from "@/lib/demo-catalog";
+import { anotarCanalCaido, audioDe, buscar, buscarInicial, contenidoDe, pistaDeVideo, precalentarDemoInicial, SUGERIDAS, type Pista } from "@/lib/demo-catalog";
+import { idDeYouTube } from "@/lib/demo-youtube";
+import { videoYouTubeDemo } from "@/lib/demo-api";
 import { consultarDescargas, descargarPista } from "@/lib/descargas-cuenta";
 import { leerTokenCuenta } from "@/lib/cuentas-cliente";
 import type { EstadoDescargasCuenta } from "@/server/descargas-cuenta";
@@ -495,6 +497,33 @@ export default function DemoPlayer({ onCuenta }: Props) {
       setBusquedaLenta(true);
     }, TOPE_BUSQUEDA_MS);
     try {
+      // Un enlace de YouTube pegado no se busca: ese video ES la pista. Se
+      // resuelve su metadata y el audio va directo al videoId, sin catálogos
+      // que puedan devolver otra versión de la misma canción.
+      const videoId = idDeYouTube(limpio);
+      if (videoId) {
+        const meta = await videoYouTubeDemo(videoId);
+        if (orden !== busquedaEnCurso.current) return;
+        const video = pistaDeVideo(videoId, {
+          titulo: meta?.titulo?.trim() || t("demoYoutubeVideo"),
+          artista: meta?.artista?.trim() || "YouTube",
+          caratula: meta?.caratula ?? null,
+          duracion: meta?.duracion ?? 0,
+        });
+        setExtension("ytmusic-spotiflac");
+        setFiltro("track");
+        setBusquedaLenta(false);
+        setResultados([video]);
+        setListaActual([video]);
+        setSinResultados(false);
+        setRespaldada(false);
+        setOtraFuente(null);
+        setLimitado(false);
+        if (!cuota.sinCuota) precalentar([video]);
+        requestAnimationFrame(() => listaRef.current?.scrollTo({ top: 0 }));
+        return;
+      }
+
       const r = await buscar(limpio, extId, filtroId);
       if (orden !== busquedaEnCurso.current) return;
       setBusquedaLenta(false);
@@ -518,7 +547,7 @@ export default function DemoPlayer({ onCuenta }: Props) {
       clearTimeout(relojito);
       if (orden === busquedaEnCurso.current) setCargando(false);
     }
-  }, [precalentar, cuota.sinCuota]);
+  }, [precalentar, cuota.sinCuota, t]);
 
   // Cambiar de fuente reabre la búsqueda: cada extensión tiene su propio
   // vocabulario de filtros y sus propios resultados.

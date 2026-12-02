@@ -62,6 +62,7 @@ export async function descargarPista(
   // El id es lo que permite resolver EXACTAMENTE el mismo video que se escuchó
   // (YouTube Music) en vez de buscar de nuevo y arriesgar otra versión.
   if (p.id) parametros.set("id", p.id);
+  if (p.forzarVideo) parametros.set("forzarVideo", "1");
   if (codigo) parametros.set("codigo", codigo);
 
   let respuesta: Response;

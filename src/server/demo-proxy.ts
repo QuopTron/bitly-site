@@ -814,8 +814,12 @@ export async function rescatarImpl(data: Carga): Promise<RespuestaAudio> {
   // otra fuente, el rescate sigue solo por nombre como siempre.
   const idFuente = typeof peticion.id === "string" ? peticion.id.trim() : "";
   const videoId = /^[A-Za-z0-9_-]{11}$/.test(idFuente) ? idFuente : null;
+  // Pegar un enlace de YouTube pide ESE video, no "la canción que el catálogo
+  // crea que es": se fuerza el canal de YouTube aunque el resto de la petición
+  // no lo diga.
+  const forzarVideo = Boolean(peticion.forzarVideo) && Boolean(videoId);
 
-  peticion = { ...peticion, calidad: premium ? "flac" : "estandar", videoId };
+  peticion = { ...peticion, calidad: premium ? "flac" : "estandar", videoId, forzarVideo };
 
   try {
     const r = await resolverAudio(peticion);
@@ -864,6 +868,57 @@ export const demoDespertar = createServerFn({ method: "POST" }).handler(
     return { despierto: await despertarCanalYouTube() };
   },
 );
+
+export type VideoYouTube = {
+  id: string;
+  titulo: string;
+  artista: string;
+  caratula: string;
+  /** Segundos; 0 si el oEmbed no lo publica (se completa al resolver el audio). */
+  duracion: number;
+};
+
+/**
+ * Metadata de un video de YouTube pegado como enlace.
+ *
+ * Se usa el oEmbed público (sin clave) porque el navegador no puede consultarlo
+ * por CORS. Sin título igual sirve: el reproductor muestra un nombre genérico y
+ * el audio se resuelve por el videoId, que es lo único que identifica el video.
+ */
+async function videoYouTubeImpl(videoId: string): Promise<VideoYouTube | null> {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+  const caratula = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  try {
+    const url = `https://www.youtube.com/oembed?url=${encodeURIComponent(
+      `https://www.youtube.com/watch?v=${videoId}`,
+    )}&format=json`;
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (res.ok) {
+      const d = (await res.json()) as {
+        title?: string;
+        author_name?: string;
+        thumbnail_url?: string;
+      };
+      return {
+        id: videoId,
+        titulo: String(d.title ?? "").trim(),
+        artista: String(d.author_name ?? "").trim() || "YouTube",
+        caratula: String(d.thumbnail_url ?? "").trim() || caratula,
+        duracion: 0,
+      };
+    }
+  } catch {
+    // Sin oEmbed se devuelve lo mínimo; el play resuelve el video igual.
+  }
+  return { id: videoId, titulo: "", artista: "YouTube", caratula, duracion: 0 };
+}
+
+export const demoVideoYouTube = createServerFn({ method: "POST" })
+  .validator((d: { videoId: string }) => d)
+  .handler(async ({ data }): Promise<VideoYouTube | null> => videoYouTubeImpl(data.videoId));
 
 /**
  * Letras para el karaoke. Es metadata, no audio: no hace falta cifrarla y la

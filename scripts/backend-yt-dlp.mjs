@@ -141,6 +141,61 @@ async function resolverUrl(videoId) {
   return null;
 }
 
+/**
+ * Marcadores que convierten un video en "otra versión" (remix, directo, cover,
+ * loop de una hora). Antes el backend elegía por duración o, si no había,
+ * `filas[0]`: podía devolver un remix o un mix cuando el catálogo no publicaba
+ * duración. Además, el pedido puede PEDIR la variante (título con "extended"),
+ * y entonces no penaliza.
+ */
+const MARCADORES_VERSION = [
+  /\bremix\b/, /\brework\b/, /\bbootleg\b/, /\bflip\b/, /\bcover\b/, /\blive\b/,
+  /\ben vivo\b/, /\bofficial\b/, /\boficial\b/, /\baudio\b/, /\blyrics?\b/, /\bletra\b/,
+  /\bvideo\b/, /\bhd\b/, /\b4k\b/, /\bprod\b/, /\bfeat\b/, /\bft\b/, /\binstrumental\b/,
+  /\bextended\b/, /\bextendida\b/, /\bremaster(ed)?\b/, /\bsped up\b/, /\bslowed\b/,
+  /\breverb\b/, /\bnightcore\b/, /\b1 ?hour\b/, /\bloop\b/, /\bkaraoke\b/,
+];
+
+function marcadoresVersion(texto) {
+  const t = String(texto ?? "").toLowerCase();
+  return MARCADORES_VERSION.map((re) => re.test(t));
+}
+
+function palabras(texto) {
+  return normalizar(texto).split(" ").filter((w) => w.length > 1);
+}
+
+/** Fracción de palabras del pedido que aparecen en el candidato. */
+function cobertura(pedido, candidato) {
+  const pide = palabras(pedido);
+  if (pide.length === 0) return 0;
+  const tiene = new Set(palabras(candidato));
+  return pide.filter((w) => tiene.has(w)).length / pide.length;
+}
+
+function puntuarCandidato(fila, titulo, artista, duracionS) {
+  const cob = cobertura(titulo, fila.tituloVideo);
+  let punto = cob * 600;
+
+  if (artista) punto += cobertura(artista, fila.canal ?? "") * 200;
+
+  if (duracionS > 0 && fila.duracion > 0) {
+    const dif = Math.abs(fila.duracion - duracionS);
+    if (dif <= 10) punto += 500;
+    else if (dif <= MARGEN_DURACION_S) punto += 250;
+    else if (dif <= 120) punto += 50;
+    else punto -= 400;
+  }
+
+  // Versión no pedida: resta fuerte. Si el pedido la menciona, no penaliza.
+  const pedidas = marcadoresVersion(`${titulo} ${artista}`);
+  const tiene = marcadoresVersion(fila.tituloVideo);
+  for (let i = 0; i < tiene.length; i++) {
+    if (tiene[i] && !pedidas[i]) punto -= 700;
+  }
+  return { ...fila, punto, cobertura: cob };
+}
+
 /** Busca la pista y devuelve { videoId, titulo, duracion, url } o null. */
 async function buscarPista(titulo, artista, duracionS) {
   const consulta = `${titulo} ${artista}`.replace(/\s+/g, " ").trim();
@@ -150,17 +205,17 @@ async function buscarPista(titulo, artista, duracionS) {
     let salida;
     try {
       // `--flat-playlist` no extrae cada video del resultado (eso costaba
-      // ~12 s): la búsqueda plana trae duración+id+título en ~3 s, y la
+      // ~12 s): la búsqueda plana trae duración+id+título+canal en ~3 s, y la
       // extracción completa se hace UNA sola vez sobre el video elegido.
       salida = await ytDlp(
         [
           `--extractor-args=youtube:player-client=${cliente}`,
           "--flat-playlist",
           "--playlist-end",
-          "3",
+          "5",
           "--print",
-          "%(duration)s|%(id)s|%(title)s",
-          `ytsearch3:${consulta}`,
+          "%(duration)s|%(id)s|%(title)s|%(channel)s",
+          `ytsearch5:${consulta}`,
         ],
         TIMEOUT_BUSQUEDA_MS,
       );
@@ -175,23 +230,41 @@ async function buscarPista(titulo, artista, duracionS) {
       .filter(Boolean)
       .map((l) => {
         const [d, id, ...resto] = l.split("|");
+        const canal = resto.length > 1 ? resto.pop() : "";
         const dur = Number(d);
-        return { duracion: Number.isFinite(dur) ? dur : 0, videoId: id ?? "", tituloVideo: resto.join("|") };
+        return {
+          duracion: Number.isFinite(dur) ? dur : 0,
+          videoId: id ?? "",
+          tituloVideo: resto.join("|"),
+          canal: canal && canal !== "NA" ? canal : "",
+        };
       })
       .filter((f) => f.videoId);
 
     if (filas.length === 0) continue;
-    const elegida =
-      (duracionS > 0 && filas.find((f) => f.duracion > 0 && Math.abs(f.duracion - duracionS) <= MARGEN_DURACION_S)) ||
-      filas[0];
-    if (elegida.duracion > 0 && duracionS > 0 && Math.abs(elegida.duracion - duracionS) > MARGEN_DURACION_S) {
-      console.error(
-        `[yt-dlp] "${elegida.tituloVideo}" dura ${elegida.duracion}s y se pidieron ${duracionS}s: puede no ser la misma grabación`,
-      );
-    }
 
-    const url = await resolverUrl(elegida.videoId);
-    if (url) return { ...elegida, url };
+    const evaluadas = filas
+      .map((f) => puntuarCandidato(f, titulo, artista, duracionS))
+      .sort((a, b) => b.punto - a.punto);
+
+    // Primero los que coinciden en duración; si ninguno, se acepta una
+    // coincidencia de título MUY fuerte (por si el catálogo trae mal la
+    // duración). Nunca se elige "el primero" a ciegas.
+    const porDuracion = evaluadas.filter(
+      (f) => f.duracion <= 0 || duracionS <= 0 || Math.abs(f.duracion - duracionS) <= MARGEN_DURACION_S,
+    );
+    const lista = porDuracion.length > 0
+      ? porDuracion
+      : evaluadas.filter((f) => f.cobertura >= 0.75 && f.punto > 0);
+
+    for (const elegida of lista) {
+      if (elegida.cobertura < 0.5 || !Number.isFinite(elegida.punto) || elegida.punto < 0) continue;
+      const url = await resolverUrl(elegida.videoId);
+      if (url) return { ...elegida, url };
+    }
+    console.error(
+      `[yt-dlp] "${titulo}" sin coincidencia fiable (${filas.length} resultados, duración pedida ${duracionS}s)`,
+    );
   }
   return null;
 }
