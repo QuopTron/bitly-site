@@ -42,6 +42,17 @@ export default defineConfig(({ mode }) => {
     plugins: [
       tailwindcss(),
       tanstackStart({
+        // `@tanstack/react-start/server` se importa desde `src/server/ip.ts`,
+        // un helper que sólo se ejecuta dentro de server fns. El plugin
+        // `import-protection` (nuevo en TanStack Start 1.170) lo detecta porque
+        // el módulo es alcanzable desde el cliente y aborta el build. En modo
+        // `mock` el import se sustituye por un stub en el bundle del cliente
+        // (el código del servidor NO se cuela) y el try/catch de
+        // `obtenerIPCliente` cae a "anonima" si alguna vez se llamara ahí.
+        importProtection: {
+          behavior: { build: "mock" },
+          mockAccess: "off",
+        },
         prerender: {
           enabled: true,
           // `/app` NO se prerenderiza: no es una ruta del sitio, es la app de
