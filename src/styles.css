@@ -697,6 +697,17 @@
     animation: bit-brillo-suave 7s ease-in-out infinite;
   }
 
+  /* Pasada dorada del badge Premium: una franja se desliza sobre el chip y el
+     texto queda intacto (la capa está por encima pero es translúcida). */
+  .anim-brillo-oro {
+    background: linear-gradient(100deg, transparent 40%, oklch(0.97 0.14 92 / 0.55) 50%, transparent 60%);
+    animation: bit-brillo 6.5s ease-in-out infinite;
+    animation-delay: 0.9s;
+  }
+
+  /* El nivel Free respira apenas: un pulso de opacidad y escala mínima. */
+  .anim-nivel-late { animation: bit-late 3.2s ease-in-out infinite; }
+
   /* El aro de una tarjeta respira: cambia sólo la opacidad del ring, así el
      contenido de adentro nunca se repinta ni se lava con un barrido. */
   .anim-resplandor { animation: bit-resplandor 5.5s ease-in-out infinite; }

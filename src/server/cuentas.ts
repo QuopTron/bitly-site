@@ -103,9 +103,9 @@ export type PremiumDeCuenta = {
 };
 
 type Pendiente = {
-  tipo: "alta" | "clave" | "usuario";
+  tipo: "alta" | "clave" | "usuario" | "correo";
   hash: string;
-  /** Valor propuesto (usuario nuevo) para los cambios que lo necesitan. */
+  /** Valor propuesto (usuario o correo nuevo) para los cambios que lo necesitan. */
   valor?: string;
   expira: number;
   intentos: number;
@@ -846,7 +846,7 @@ export async function quitarPremiumDeCuenta(cuentaId: string): Promise<string | 
 
 async function enviarCodigo(
   cuenta: CuentaGuardada,
-  tipo: "alta" | "clave" | "usuario",
+  tipo: "alta" | "clave" | "usuario" | "correo",
   codigo: string,
 ): Promise<boolean> {
   if (!correoConfigurado()) return false;
@@ -855,8 +855,11 @@ async function enviarCodigo(
       tipo === "alta"
         ? correoConfirmacion({ usuario: usuarioDe(cuenta), codigo })
         : correoCambioCodigo({ usuario: usuarioDe(cuenta), codigo, tipo });
+    // Un cambio de correo se confirma con un código que llega al correo NUEVO:
+    // así se demuestra que la persona tiene acceso a la dirección que propone.
+    const destino = tipo === "correo" ? cuenta.pendiente?.valor ?? cuenta.correo : cuenta.correo;
     const envio = await enviarCorreo({
-      to: cuenta.correo,
+      to: destino,
       subject: cuerpo.subject,
       text: cuerpo.text,
       html: cuerpo.html,
@@ -1267,7 +1270,7 @@ export const solicitarCambio = createServerFn({ method: "POST" })
     const cuenta = await cuentaDeToken(limpiar(data?.token, 500));
     if (!cuenta) return { ok: false, motivo: "sesion" };
     const tipo = limpiar(data?.tipo, 10);
-    if (tipo !== "clave" && tipo !== "usuario") return { ok: false, motivo: "datos" };
+    if (tipo !== "clave" && tipo !== "usuario" && tipo !== "correo") return { ok: false, motivo: "datos" };
     if (!hayCupo(await claveDeIntento(`cambio|${cuenta.id}|${tipo}`), 5)) {
       return { ok: false, motivo: "limite" };
     }
@@ -1281,16 +1284,28 @@ export const solicitarCambio = createServerFn({ method: "POST" })
         if (indice < 0) return { ok: false, motivo: "sesion" };
 
         let valor: string | undefined;
-        if (tipo === "clave") {
+        // Cambiar la contraseña o el correo exige la contraseña actual: es la
+        // prueba de que quien lo pide es el dueño de la sesión, no alguien que
+        // encontró el token en un equipo compartido.
+        if (tipo === "clave" || tipo === "correo") {
           const actual = String(data?.claveActual ?? "");
           if (!(await verificarClave(actual, cuenta.salt, cuenta.hash, cuenta.iteraciones))) {
             return { ok: false, motivo: "clave" };
           }
-        } else {
+        }
+        if (tipo === "usuario") {
           valor = limpiar(data?.valor, 20).toLowerCase();
           if (!usuarioValido(valor)) return { ok: false, motivo: "datos" };
           if (usuarioOcupado(cuentas, valor, cuenta.id)) return { ok: false, motivo: "ocupado" };
           if (valor === usuarioDe(cuenta)) return { ok: false, motivo: "datos" };
+        } else if (tipo === "correo") {
+          valor = limpiar(data?.valor, 120).toLowerCase();
+          if (!correoValido(valor)) return { ok: false, motivo: "datos" };
+          if (valor === cuenta.correo) return { ok: false, motivo: "datos" };
+          // Un correo sólo puede pertenecer a una cuenta activa.
+          if (cuentas.some((c) => c.id !== cuenta.id && !c.eliminada && c.correo === valor)) {
+            return { ok: false, motivo: "ocupado" };
+          }
         }
 
         const codigo = codigoAzar();
@@ -1343,7 +1358,7 @@ export const confirmarCambio = createServerFn({ method: "POST" })
     if (!cuenta) return { ok: false, motivo: "sesion" };
     const tipo = limpiar(data?.tipo, 10);
     const codigo = limpiar(data?.codigo, 10);
-    if ((tipo !== "clave" && tipo !== "usuario") || !/^\d{6}$/.test(codigo)) {
+    if ((tipo !== "clave" && tipo !== "usuario" && tipo !== "correo") || !/^\d{6}$/.test(codigo)) {
       return { ok: false, motivo: "datos" };
     }
     if (!hayCupo(await claveDeIntento(`confirmar-cambio|${cuenta.id}`), 10)) {
@@ -1390,7 +1405,7 @@ export const confirmarCambio = createServerFn({ method: "POST" })
             pendiente: undefined,
             actualizado: ahora,
           };
-        } else {
+        } else if (tipo === "usuario") {
           const nuevo = limpiar(pendiente.valor, 20).toLowerCase();
           if (!usuarioValido(nuevo)) return { ok: false, motivo: "datos" };
           if (usuarioOcupado(cuentas, nuevo, actual.id)) return { ok: false, motivo: "ocupado" };
@@ -1400,6 +1415,21 @@ export const confirmarCambio = createServerFn({ method: "POST" })
             // El «nombre» es solo de presentación: se mantiene el que eligió la
             // persona, salvo que nunca haya puesto uno (venía del usuario).
             nombre: actual.nombre && actual.nombre !== usuarioDe(actual) ? actual.nombre : nuevo,
+            pendiente: undefined,
+            actualizado: ahora,
+          };
+        } else {
+          const nuevo = limpiar(pendiente.valor, 120).toLowerCase();
+          if (!correoValido(nuevo)) return { ok: false, motivo: "datos" };
+          // Se revalida al confirmar por si otra cuenta tomó ese correo mientras
+          // el código viajaba.
+          if (cuentas.some((c) => c.id !== actual.id && !c.eliminada && c.correo === nuevo)) {
+            return { ok: false, motivo: "ocupado" };
+          }
+          actualizada = {
+            ...actual,
+            correo: nuevo,
+            correoConfirmado: true,
             pendiente: undefined,
             actualizado: ahora,
           };

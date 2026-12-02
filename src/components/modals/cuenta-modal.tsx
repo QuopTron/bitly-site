@@ -20,6 +20,7 @@ import {
   Wrench,
 } from "lucide-react";
 import ModalWrapper from "@/components/ui/modal-wrapper";
+import NivelBadge from "@/components/ui/nivel-badge";
 import { i18n, useI18n } from "@/lib/i18n";
 import { navegarA } from "@/lib/navegacion";
 import { referidoActual } from "@/lib/referidos";
@@ -66,7 +67,7 @@ type Paso = "login" | "registro" | "confirmar" | "sesion";
 type Grupo = { folio: string; estado: string; codigos: CodigoDeComprador[] };
 
 type Cambio = {
-  tipo: "clave" | "usuario";
+  tipo: "clave" | "usuario" | "correo";
   etapa: "pedir" | "confirmar";
   codigo: string;
   aviso: string | null;
@@ -196,6 +197,7 @@ export default function CuentaModal({ open, onClose }: Props) {
 
   const [cambio, setCambio] = useState<Cambio | null>(null);
   const [nuevoUsuario, setNuevoUsuario] = useState("");
+  const [nuevoCorreo, setNuevoCorreo] = useState("");
   const [claveActual, setClaveActual] = useState("");
   const [claveNueva, setClaveNueva] = useState("");
   const [claveRepetida, setClaveRepetida] = useState("");
@@ -515,17 +517,26 @@ export default function CuentaModal({ open, onClose }: Props) {
 
   /* ── Seguridad: contraseña y usuario con código al correo ───────── */
 
-  const pedirCodigo = async (tipo: "clave" | "usuario") => {
+  const pedirCodigo = async (tipo: "clave" | "usuario" | "correo") => {
     const token = leerTokenCuenta();
     if (!token) return;
     if (tipo === "clave" && claveNueva !== claveRepetida) {
       setCambio({ tipo, etapa: "pedir", codigo: "", aviso: null, error: t("cuentaErrorClaves"), ocupado: false });
       return;
     }
+    if (tipo === "correo" && nuevoCorreo.trim().toLowerCase() === (cuenta?.correo ?? "").toLowerCase()) {
+      setCambio({ tipo, etapa: "pedir", codigo: "", aviso: null, error: t("cuentaCorreoIgual"), ocupado: false });
+      return;
+    }
     setCambio({ tipo, etapa: "pedir", codigo: "", aviso: null, error: null, ocupado: true });
     try {
       const r = await solicitarCambio({
-        data: { token, tipo, valor: tipo === "usuario" ? nuevoUsuario : "", claveActual },
+        data: {
+          token,
+          tipo,
+          valor: tipo === "usuario" ? nuevoUsuario : tipo === "correo" ? nuevoCorreo.trim() : "",
+          claveActual,
+        },
       });
       if (!r.ok) {
         setCambio({
@@ -537,7 +548,9 @@ export default function CuentaModal({ open, onClose }: Props) {
             r.motivo === "clave"
               ? t("cuentaClaveIncorrecta")
               : r.motivo === "ocupado"
-                ? t("cuentaErrorUsuarioOcupado")
+                ? tipo === "correo"
+                  ? t("cuentaErrorCorreoOcupado")
+                  : t("cuentaErrorUsuarioOcupado")
                 : r.motivo === "limite"
                   ? t("cuentaErrorLimite")
                   : r.motivo === "datos"
@@ -554,7 +567,7 @@ export default function CuentaModal({ open, onClose }: Props) {
         tipo,
         etapa: "confirmar",
         codigo: "",
-        aviso: t("cuentaCambioEnviado"),
+        aviso: tipo === "correo" ? t("cuentaCambioCorreoEnviado") : t("cuentaCambioEnviado"),
         error: null,
         ocupado: false,
       });
@@ -590,6 +603,7 @@ export default function CuentaModal({ open, onClose }: Props) {
       setCuenta(r.cuenta);
       setCambio(null);
       setNuevoUsuario("");
+      setNuevoCorreo("");
       setClaveNueva("");
       setClaveRepetida("");
       if (cambio.tipo === "clave") setDebeCambiar(false);
@@ -793,13 +807,7 @@ export default function CuentaModal({ open, onClose }: Props) {
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-foreground">
                   <span className="truncate">@{cuenta.usuario}</span>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
-                      premium ? "border-primary/40 bg-primary/15 text-primary" : "border-border bg-background/60 text-muted-foreground"
-                    }`}
-                  >
-                    {premium ? t("cuentaPremiumTitulo") : t("cuentaBeneficioGratis").split(":")[0]}
-                  </span>
+                  <NivelBadge nivel={premium ? "premium" : "free"} />
                 </p>
                 <p className="truncate text-[11px] text-muted-foreground">{cuenta.correo}</p>
               </div>
@@ -1201,7 +1209,7 @@ export default function CuentaModal({ open, onClose }: Props) {
             </p>
 
             {!cambio ? (
-              <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+              <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
                 <button
                   type="button"
                   onClick={() => setCambio({ tipo: "clave", etapa: "pedir", codigo: "", aviso: null, error: null, ocupado: false })}
@@ -1215,6 +1223,13 @@ export default function CuentaModal({ open, onClose }: Props) {
                   className={chico}
                 >
                   <AtSign className="h-3 w-3" /> {t("cuentaCambiarUsuario")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCambio({ tipo: "correo", etapa: "pedir", codigo: "", aviso: null, error: null, ocupado: false })}
+                  className={chico}
+                >
+                  <MailCheck className="h-3 w-3" /> {t("cuentaCambiarCorreo")}
                 </button>
               </div>
             ) : cambio.etapa === "pedir" ? (
@@ -1231,6 +1246,31 @@ export default function CuentaModal({ open, onClose }: Props) {
                     />
                     <span className="mt-1 block text-[9px]">{t("cuentaUsuarioAyuda")}</span>
                   </label>
+                ) : cambio.tipo === "correo" ? (
+                  <>
+                    <label className="block text-[10px] text-muted-foreground">
+                      {t("cuentaCorreoNuevo")}
+                      <input
+                        type="email"
+                        value={nuevoCorreo}
+                        onChange={(e) => setNuevoCorreo(e.target.value)}
+                        placeholder="nuevo@correo.com"
+                        maxLength={120}
+                        autoComplete="email"
+                        className={`mt-1 ${input} min-h-9 text-xs`}
+                      />
+                    </label>
+                    <label className="block text-[10px] text-muted-foreground">
+                      {t("cuentaClaveActual")}
+                      <input
+                        type="password"
+                        value={claveActual}
+                        onChange={(e) => setClaveActual(e.target.value)}
+                        autoComplete="current-password"
+                        className={`mt-1 ${input} min-h-9 text-xs`}
+                      />
+                    </label>
+                  </>
                 ) : (
                   <>
                     <label className="block text-[10px] text-muted-foreground">
@@ -1274,7 +1314,11 @@ export default function CuentaModal({ open, onClose }: Props) {
                   <button
                     type="button"
                     onClick={() => void pedirCodigo(cambio.tipo)}
-                    disabled={cambio.ocupado || (cambio.tipo === "usuario" && nuevoUsuario.trim().length < 3)}
+                    disabled={
+                      cambio.ocupado ||
+                      (cambio.tipo === "usuario" && nuevoUsuario.trim().length < 3) ||
+                      (cambio.tipo === "correo" && (nuevoCorreo.trim().length < 3 || !claveActual))
+                    }
                     className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[10px] font-semibold text-primary-foreground disabled:opacity-50"
                   >
                     {cambio.ocupado ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
@@ -1412,6 +1456,11 @@ export default function CuentaModal({ open, onClose }: Props) {
               {t("cuentaEliminada")}
             </p>
           )}
+
+          <div className="flex items-center justify-between gap-2 rounded-full border border-border bg-background/40 px-3 py-1.5">
+            <span className="text-[11px] text-muted-foreground">{t("cuentaModoInvitado")}</span>
+            <NivelBadge nivel="invitado" />
+          </div>
 
           <div role="tablist" className="flex gap-1 rounded-full border border-border bg-background/40 p-1">
             {(["login", "registro"] as const).map((id) => (

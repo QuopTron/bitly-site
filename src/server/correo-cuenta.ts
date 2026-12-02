@@ -140,41 +140,61 @@ ${pie(
   };
 }
 
-/** Código para confirmar un cambio de contraseña o de usuario. */
+/** Código para confirmar un cambio de contraseña, de usuario o de correo. */
 export function correoCambioCodigo(datos: {
   usuario: string;
   codigo: string;
-  tipo: "clave" | "usuario";
+  tipo: "clave" | "usuario" | "correo";
 }): CorreoArmado {
   const usuario = escaparHtml(datos.usuario);
   const codigo = escaparHtml(datos.codigo);
   const esClave = datos.tipo === "clave";
+  const esCorreo = datos.tipo === "correo";
   const whatsapp = enlaceWhatsApp(`Hola, no reconozco un cambio en mi cuenta ${datos.usuario}`);
 
+  const subject = esClave
+    ? "Cambio de contraseña · Bitly"
+    : esCorreo
+      ? "Confirmá tu nuevo correo · Bitly"
+      : "Cambio de usuario · Bitly";
+  const intro = esClave
+    ? "Pediste cambiar la contraseña. Pegá este código en tu cuenta para confirmarlo:"
+    : esCorreo
+      ? "Pediste cambiar el correo de tu cuenta a esta dirección. Pegá este código para confirmar que es tuyo:"
+      : "Pediste cambiar tu nombre de usuario. Pegá este código en tu cuenta para confirmarlo:";
+  const titulo = esClave
+    ? "Confirmá el cambio de contraseña"
+    : esCorreo
+      ? "Confirmá tu nuevo correo"
+      : "Confirmá el cambio de usuario";
+  const nota = esCorreo
+    ? `Si no pediste este cambio, no pegues el código: tu correo actual sigue siendo el de siempre. <a href="${whatsapp}" style="color:#f5f5f7;text-decoration:none;border-bottom:1px solid #3a3a41;">Escribinos por WhatsApp</a>.`
+    : `Si no fuiste vos, no pegues el código: cambiá tu contraseña desde la cuenta y <a href="${whatsapp}" style="color:#f5f5f7;text-decoration:none;border-bottom:1px solid #3a3a41;">escribinos por WhatsApp</a>.`;
+
   return {
-    subject: esClave ? "Cambio de contraseña · Bitly" : "Cambio de usuario · Bitly",
+    subject,
     text: [
       `Hola @${datos.usuario}:`,
       "",
-      esClave
-        ? "Pediste cambiar la contraseña. Pegá este código en tu cuenta para confirmarlo:"
-        : "Pediste cambiar tu nombre de usuario. Pegá este código en tu cuenta para confirmarlo:",
+      intro,
       "",
       datos.codigo,
       "",
-      "Vence en 15 minutos. Si no fuiste vos, cambiá tu contraseña y escribinos.",
+      esCorreo
+        ? "Vence en 15 minutos. Si no fuiste vos, ignorá este mensaje y tu correo no cambia."
+        : "Vence en 15 minutos. Si no fuiste vos, cambiá tu contraseña y escribinos.",
       "",
       SITIO_WEB,
     ].join("\n"),
     html: marco(`    <tr><td style="padding:24px 26px 0;">
       <div style="font-size:10px;letter-spacing:.34em;text-transform:uppercase;color:#82828c;">Bitly · seguridad</div>
-      <div style="margin-top:16px;font-size:25px;line-height:1.15;font-weight:800;color:#f5f5f7;letter-spacing:-.02em;">${esClave ? "Confirmá el cambio de contraseña" : "Confirmá el cambio de usuario"}</div>
+      <div style="margin-top:16px;font-size:25px;line-height:1.15;font-weight:800;color:#f5f5f7;letter-spacing:-.02em;">${titulo}</div>
       <div style="margin-top:9px;font-size:14px;line-height:1.65;color:#a1a1aa;">Hola @${usuario}: pegá este código en tu cuenta. Vence en 15 minutos.</div>
     </td></tr>
     <tr><td style="padding:20px 26px 0;">${caja(datos.codigo)}</td></tr>
     <tr><td style="padding:14px 26px 0;">
       <div style="border:1px solid #232327;border-radius:14px;background:#101013;padding:13px 14px;font-size:12px;line-height:1.6;color:#a1a1aa;">
-        Si no fuiste vos, no pegues el código: cambiá tu contraseña desde la cuenta y <a href="${whatsapp}" style="color:#f5f5f7;text-decoration:none;border-bottom:1px solid #3a3a41;">escribinos por WhatsApp</a>.
+        ${nota}
       </div>
     </td></tr>
 ${pie(`Código válido por 15 minutos. Un pedido a la vez por cuenta.`)}`),
