@@ -402,6 +402,13 @@
   to   { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
+/* La carátula "respira" mientras suena: una escala mínima, sólo transform.
+   Se corta sola al pausar (la clase se quita) para no gastar GPU en reposo. */
+@keyframes bit-latido {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.035); }
+}
+
 /* Barra de espera del audio: un bloque que viaja de izquierda a derecha.
    Sólo `transform`, así el compositor no repinta la fila en cada frame. */
 @keyframes bit-espera {
@@ -707,6 +714,9 @@
 
   /* El nivel Free respira apenas: un pulso de opacidad y escala mínima. */
   .anim-nivel-late { animation: bit-late 3.2s ease-in-out infinite; }
+
+  /* Carátula del reproductor grande latiendo al ritmo lento de la canción. */
+  .anim-latido { animation: bit-latido 5.5s ease-in-out infinite; }
 
   /* El aro de una tarjeta respira: cambia sólo la opacidad del ring, así el
      contenido de adentro nunca se repinta ni se lava con un barrido. */

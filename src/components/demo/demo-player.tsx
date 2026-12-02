@@ -119,6 +119,15 @@ function urlSilencio(): string {
   return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
 }
 
+/**
+ * La Media Session del navegador, si existe. Es la que habilita los controles
+ * en la pantalla de bloqueo y en el centro multimedia del escritorio.
+ */
+function sesionMedia(): MediaSession | null {
+  if (typeof navigator === "undefined") return null;
+  return "mediaSession" in navigator ? navigator.mediaSession : null;
+}
+
 type Detalle = {
   item: Pista;
   pistas: Pista[] | null;
@@ -184,7 +193,17 @@ export default function DemoPlayer({ onCuenta }: Props) {
   const [avisoAudio, setAvisoAudio] = useState<string | null>(null);
   /** Aleatoria: el "siguiente" (y el salto automático) elige al azar. */
   const [aleatorio, setAleatorio] = useState(false);
-  const [volumen, setVolumen] = useState(1);
+  // El volumen se recuerda entre visitas: subirlo cada vez en el celular es
+  // molesto y el navegador ya guarda el resto del estado de la sesión.
+  const [volumen, setVolumen] = useState(() => {
+    try {
+      const guardado = Number(localStorage.getItem("bitly_volumen"));
+      if (Number.isFinite(guardado) && guardado >= 0 && guardado <= 1) return guardado;
+    } catch {
+      /* sin almacenamiento: arranca al máximo */
+    }
+    return 1;
+  });
 
   const [estadoDescargasCuenta, setEstadoDescargasCuenta] = useState<EstadoDescargasCuenta | null>(null);
   const [descargando, setDescargando] = useState<{ id: string; progreso: number } | null>(null);
@@ -224,6 +243,13 @@ export default function DemoPlayer({ onCuenta }: Props) {
   const resultadosRef = useRef<Pista[] | null>(null);
   const busquedaManual = useRef(false);
   const terminoRef = useRef("");
+  /** Espejos de estado para los controles del sistema (Media Session). */
+  const sonandoRef = useRef(false);
+  const avanceRef = useRef(0);
+  const duracionRef = useRef(0);
+  const alternarRef = useRef<() => void>(() => {});
+  const moverseRef = useRef<(sentido: 1 | -1) => void>(() => {});
+  const buscarSegundoRef = useRef<(seg: number) => void>(() => {});
 
   useEffect(() => {
     resultadosRef.current = resultados;
@@ -894,12 +920,121 @@ export default function DemoPlayer({ onCuenta }: Props) {
     [buscarSegundo, pista],
   );
 
+  /* ── Controles del sistema (pantalla de bloqueo, auriculares, teclas) ──
+     La Media Session API es lo que hace que el celular muestre carátula y
+     botones en el lock screen, que las teclas de play/pausa del teclado
+     funcionen y que el auto controle la música. Los handlers leen por refs
+     para instalarse una sola vez y no en cada render. */
+  useEffect(() => {
+    sonandoRef.current = sonando;
+    avanceRef.current = avance;
+    duracionRef.current = pista?.duracion ?? 0;
+  }, [avance, pista, sonando]);
+  useEffect(() => {
+    alternarRef.current = alternar;
+  }, [alternar]);
+  useEffect(() => {
+    moverseRef.current = moverse;
+  }, [moverse]);
+  useEffect(() => {
+    buscarSegundoRef.current = buscarSegundo;
+  }, [buscarSegundo]);
+
+  useEffect(() => {
+    const ms = sesionMedia();
+    if (!ms) return;
+    const poner = (accion: MediaSessionAction, fn: MediaSessionActionHandler) => {
+      try {
+        ms.setActionHandler(accion, fn);
+      } catch {
+        /* acción no soportada por este navegador */
+      }
+    };
+    poner("play", () => {
+      if (!sonandoRef.current) alternarRef.current();
+    });
+    poner("pause", () => {
+      if (sonandoRef.current) alternarRef.current();
+    });
+    poner("previoustrack", () => moverseRef.current(-1));
+    poner("nexttrack", () => moverseRef.current(1));
+    poner("seekbackward", (d) => buscarSegundoRef.current(avanceRef.current - (d.seekOffset ?? 10)));
+    poner("seekforward", (d) => buscarSegundoRef.current(avanceRef.current + (d.seekOffset ?? 10)));
+    poner("seekto", (d) => {
+      if (typeof d.seekTime === "number") buscarSegundoRef.current(d.seekTime);
+    });
+    return () => {
+      const acciones: MediaSessionAction[] = [
+        "play",
+        "pause",
+        "previoustrack",
+        "nexttrack",
+        "seekbackward",
+        "seekforward",
+        "seekto",
+      ];
+      for (const accion of acciones) {
+        try {
+          ms.setActionHandler(accion, null);
+        } catch {
+          /* nada que limpiar */
+        }
+      }
+    };
+  }, []);
+
+  // Metadatos (carátula, título, artista) al cambiar de pista.
+  useEffect(() => {
+    const ms = sesionMedia();
+    if (!ms) return;
+    if (!pista) {
+      ms.metadata = null;
+      ms.playbackState = "none";
+      return;
+    }
+    try {
+      ms.metadata = new MediaMetadata({
+        title: pista.titulo,
+        artist: pista.artista || "Bitly",
+        album: pista.album || undefined,
+        artwork: pista.caratula ? [{ src: pista.caratula }] : undefined,
+      });
+    } catch {
+      /* sin MediaMetadata: el sistema muestra sólo el título */
+    }
+  }, [pista]);
+
+  // Estado de reproducción: habilita o apaga los botones del sistema.
+  useEffect(() => {
+    const ms = sesionMedia();
+    if (!ms) return;
+    ms.playbackState = pista ? (sonando ? "playing" : "paused") : "none";
+  }, [pista, sonando]);
+
+  // Posición: la barra del lock screen y del centro multimedia.
+  useEffect(() => {
+    const ms = sesionMedia();
+    if (!ms?.setPositionState || !pista) return;
+    const dur = duracionRef.current;
+    if (!(dur > 0) || !Number.isFinite(dur)) return;
+    try {
+      ms.setPositionState({ duration: dur, playbackRate: 1, position: Math.min(Math.max(0, avance), dur) });
+    } catch {
+      /* duración inválida en este tick: se ignora */
+    }
+  }, [avance, pista]);
+
   // El volumen vive en el estado y se aplica en UN solo lugar.
   useEffect(() => {
     const el = audio.current;
     if (!el) return;
     el.volume = volumen;
     el.muted = volumen === 0;
+    try {
+      localStorage.setItem("bitly_volumen", String(volumen));
+    } catch {
+      /* almacenamiento lleno o bloqueado: se sigue sin recordar */
+    }
   }, [volumen]);
 
   // Avance de la pista actual como fracción (0–1) para el anillo del cover.
@@ -1319,6 +1454,8 @@ export default function DemoPlayer({ onCuenta }: Props) {
                 cola={cola}
                 descargando={descargando}
                 colaAbierta={colaAbierta}
+                volumen={volumen}
+                onVolumen={setVolumen}
                 onCerrar={() => {
                   setColaAbierta(false);
                   setReproductorAbierto(false);
@@ -1328,6 +1465,7 @@ export default function DemoPlayer({ onCuenta }: Props) {
                 onAleatorio={() => setAleatorio((a) => !a)}
                 onRepetir={() => setRepetir((r) => !r)}
                 onDescargar={(p) => void descargar(p)}
+                onBuscarSegundo={buscarSegundo}
                 onReproducirCola={(p) => {
                   setCola((actual) => actual.filter((x) => x.id !== p.id));
                   void reproducir(p);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   ChevronDown,
   Download,
@@ -11,10 +12,13 @@ import {
   SkipBack,
   SkipForward,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import type { Pista } from "@/lib/demo-catalog";
+import { type Pista } from "@/lib/demo-catalog";
+import Karaoke from "@/components/demo/karaoke";
 
 const mmss = (seg: number) => {
   const t = Math.max(0, Math.floor(seg));
@@ -41,9 +45,11 @@ function Cover({ p, clase }: { p: Pista; clase: string }) {
  *
  * El miniplayer alcanza para confirmar que suena, pero no para usar la app: en
  * la PWA instalada, con la barra del sistema y el área segura del teléfono, el
- * reproductor necesita el marco entero. Acá van la carátula grande, los
- * controles completos, la cola emergente y la aclaración de qué hace cada
- * versión (la PWA reproduce y descarga; la app hace todo lo demás).
+ * reproductor necesita el marco entero. Acá van la carátula grande que late con
+ * la música, la barra de progreso arrastrable, la letra sincronizada, los
+ * controles completos, el volumen en escritorio, la cola emergente y la
+ * aclaración de qué hace cada versión (la PWA reproduce y descarga; la app hace
+ * todo lo demás).
  */
 export function ReproductorCompleto({
   pista,
@@ -55,12 +61,15 @@ export function ReproductorCompleto({
   cola,
   descargando,
   colaAbierta,
+  volumen,
+  onVolumen,
   onCerrar,
   onAlternar,
   onMover,
   onAleatorio,
   onRepetir,
   onDescargar,
+  onBuscarSegundo,
   onReproducirCola,
   onQuitarCola,
   onLimpiarCola,
@@ -76,12 +85,15 @@ export function ReproductorCompleto({
   cola: Pista[];
   descargando: { id: string; progreso: number } | null;
   colaAbierta: boolean;
+  volumen: number;
+  onVolumen: (v: number) => void;
   onCerrar: () => void;
   onAlternar: () => void;
   onMover: (delta: 1 | -1) => void;
   onAleatorio: () => void;
   onRepetir: () => void;
   onDescargar: (p: Pista) => void;
+  onBuscarSegundo: (seg: number) => void;
   onReproducirCola: (p: Pista) => void;
   onQuitarCola: (p: Pista) => void;
   onLimpiarCola: () => void;
@@ -99,6 +111,23 @@ export function ReproductorCompleto({
   const total = pista.duracion > 0 ? pista.duracion : 0;
   const porcentaje = total > 0 ? Math.min(100, (avance / total) * 100) : 0;
   const enDescarga = descargando?.id === pista.id;
+
+  /* Arrastrar la barra: setea el segundo según la posición del puntero. Vale
+     para ratón y para dedo, y se queda capturando hasta soltar. */
+  const mover = (clientX: number, caja: HTMLElement) => {
+    if (total <= 0) return;
+    const rect = caja.getBoundingClientRect();
+    const frac = (clientX - rect.left) / Math.max(1, rect.width);
+    onBuscarSegundo(Math.max(0, Math.min(1, frac)) * total);
+  };
+  const pulsar = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    mover(e.clientX, e.currentTarget);
+  };
+  const arrastrar = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    mover(e.clientX, e.currentTarget);
+  };
 
   return (
     <div
@@ -145,12 +174,15 @@ export function ReproductorCompleto({
         </button>
       </div>
 
-      {/* Carátula + datos */}
-      <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 py-3">
-        <span className="relative block w-full max-w-[15rem] overflow-hidden rounded-3xl shadow-2xl shadow-black/50 ring-1 ring-white/15 transition duration-500"
+      {/* Carátula + datos. `m-auto` centra cuando hay alto y deja scrollear
+          desde arriba cuando la pantalla es corta (landscape del celular). */}
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
+        <div className="m-auto flex w-full flex-col items-center gap-3">
+        <span
+          className="relative block w-full max-w-[13rem] overflow-hidden rounded-3xl shadow-2xl shadow-black/50 ring-1 ring-white/15 transition duration-500 sm:max-w-[15rem]"
           style={{ transform: entrado ? "scale(1)" : "scale(0.94)", opacity: entrado ? 1 : 0.6 }}
         >
-          <Cover p={pista} clase="aspect-square h-full w-full" />
+          <Cover p={pista} clase={`aspect-square h-full w-full ${sonando ? "anim-latido" : ""}`} />
         </span>
 
         <div className="w-full max-w-[22rem] text-center">
@@ -161,15 +193,46 @@ export function ReproductorCompleto({
           </p>
         </div>
 
-        {/* Progreso */}
+        {/* Progreso arrastrable */}
         <div className="w-full max-w-[22rem]">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-            <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${porcentaje}%` }} />
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label={t("demoSeek")}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(total)}
+            aria-valuenow={Math.round(avance)}
+            onPointerDown={pulsar}
+            onPointerMove={arrastrar}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                e.preventDefault();
+                onBuscarSegundo(avance + (e.key === "ArrowRight" ? 5 : -5));
+              }
+            }}
+            className="group relative flex h-5 w-full cursor-pointer touch-none items-center"
+          >
+            <span className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+              <span
+                className="block h-full rounded-full bg-gradient-to-r from-primary to-accent"
+                style={{ width: `${porcentaje}%` }}
+              />
+            </span>
+            <span
+              aria-hidden
+              className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 rounded-full bg-primary opacity-0 shadow-sm transition group-hover:opacity-100 group-focus-visible:opacity-100"
+              style={{ left: `${porcentaje}%` }}
+            />
           </div>
-          <div className="mt-1 flex justify-between text-[10px] font-semibold tabular-nums text-muted-foreground">
+          <div className="mt-0.5 flex justify-between text-[10px] font-semibold tabular-nums text-muted-foreground">
             <span>{mmss(avance)}</span>
             <span>{total > 0 ? mmss(total) : "--:--"}</span>
           </div>
+        </div>
+
+        {/* Letra sincronizada, una línea a la vez. */}
+        <div className="w-full max-w-[22rem]">
+          <Karaoke pista={pista} avance={avance} onBuscar={onBuscarSegundo} />
         </div>
 
         {/* Controles */}
@@ -224,19 +287,43 @@ export function ReproductorCompleto({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onDescargar(pista)}
-          disabled={enDescarga}
-          className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-bold text-foreground ring-1 ring-white/15 transition hover:bg-white/20 disabled:text-primary"
-        >
-          {enDescarga ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-          {enDescarga && descargando.progreso >= 0 ? `${descargando.progreso}%` : t("demoDescargar")}
-        </button>
+        {/* Volumen (escritorio; en el celular manda la tecla del sistema) + bajar. */}
+        <div className="flex w-full max-w-[22rem] items-center gap-2">
+          <div className="hidden flex-1 items-center gap-1.5 sm:flex">
+            <button
+              type="button"
+              onClick={() => onVolumen(volumen > 0 ? 0 : 1)}
+              aria-label={t("demoMute")}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:text-foreground"
+            >
+              {volumen === 0 ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={volumen}
+              onChange={(e) => onVolumen(Number(e.target.value))}
+              aria-label={t("demoVolume")}
+              className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-white/15 accent-primary"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => onDescargar(pista)}
+            disabled={enDescarga}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-bold text-foreground ring-1 ring-white/15 transition hover:bg-white/20 disabled:text-primary"
+          >
+            {enDescarga ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {enDescarga && descargando.progreso >= 0 ? `${descargando.progreso}%` : t("demoDescargar")}
+          </button>
+        </div>
 
         <p className="max-w-[22rem] text-center text-[10px] leading-relaxed text-muted-foreground">
           {t("demoPlayerNota")}
         </p>
+        </div>
       </div>
 
       {/* Cola emergente */}
