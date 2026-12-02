@@ -1,4 +1,4 @@
-import { Sun, Moon, Globe, Menu, X, ChevronRight, MessageCircle, HelpCircle, Download, User } from "lucide-react";
+import { Sun, Moon, Globe, Menu, X, ChevronRight, MessageCircle, HelpCircle, Download, User, Gem, Ghost } from "lucide-react";
 import splashBlanco64 from "@/assets/splash-blanco-64.webp";
 import splashBlanco96 from "@/assets/splash-blanco-96.webp";
 import splashBlanco from "@/assets/splash-blanco-128.webp";
@@ -9,6 +9,7 @@ import { useI18n, useLanguage } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { aplicarTema, type Tema } from "@/lib/tema";
 import { VISTAS, type VistaId } from "@/lib/navegacion";
+import { useNivelCuenta } from "@/lib/nivel-cuenta";
 import CurrencySelector from "./currency-selector";
 import SectionNav from "./section-nav";
 import PistasCabecera from "./pistas-cabecera";
@@ -26,6 +27,7 @@ type Props = {
 export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuenta, pwaDisponible, onInstalarPwa }: Props) {
   const t = useI18n();
   const [lang, setLang] = useLanguage();
+  const nivel = useNivelCuenta();
   const [theme, setTheme] = useState<Tema>("dark");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [altoMenu, setAltoMenu] = useState<number>();
@@ -176,15 +178,34 @@ export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuent
                 <span className="hidden sm:inline">{t("pwaInstalar")}</span>
               </button>
             )}
+            {/* El botón de cuenta ES el indicador de nivel: mismo tamaño que
+                siempre (sin saltos de layout), pero fantasma gris para el
+                invitado, verde para la cuenta free y oro con brillo para
+                Premium. */}
             <button
               type="button"
               onClick={abrirCuenta}
               data-pista="cuenta"
               aria-label={t("cuentaTitulo")}
               title={t("cuentaTitulo")}
-              className="inline-flex items-center justify-center rounded-full border border-border bg-background/60 p-2 text-muted-foreground transition-all duration-200 hover:border-menta/60 hover:text-foreground active:scale-95"
+              className={`relative inline-flex items-center justify-center overflow-hidden rounded-full border p-2 transition-all duration-200 active:scale-95 ${
+                nivel === "premium"
+                  ? "border-amber-400/50 bg-amber-400/10 text-amber-300 hover:border-amber-300"
+                  : nivel === "free"
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:border-emerald-400"
+                    : "border-border bg-background/60 text-muted-foreground hover:border-menta/60 hover:text-foreground"
+              }`}
             >
-              <User aria-hidden className="h-3.5 w-3.5" />
+              {nivel === "premium" && (
+                <span aria-hidden className="anim-brillo-oro pointer-events-none absolute inset-0" />
+              )}
+              {nivel === "premium" ? (
+                <Gem aria-hidden className="relative h-3.5 w-3.5" />
+              ) : nivel === "free" ? (
+                <User aria-hidden className="anim-nivel-late relative h-3.5 w-3.5" />
+              ) : (
+                <Ghost aria-hidden className="relative h-3.5 w-3.5" />
+              )}
             </button>
             <button
               type="button"
