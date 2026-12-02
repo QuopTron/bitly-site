@@ -24,6 +24,7 @@
     "verificar:panel": "node scripts/verificar-panel.mjs",
     "verificar:cambio": "node scripts/verificar-cambio.mjs",
     "verificar:worker": "node scripts/verificar-worker.mjs",
+    "verificar:youtube": "node scripts/verificar-youtube.mjs",
     "verificar:produccion": "node scripts/auditoria-produccion.mjs",
     "probar:cuota": "node scripts/probar-cuota.mjs",
     "probar:api-cuenta": "node scripts/probar-api-cuenta.mjs",

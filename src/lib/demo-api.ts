@@ -17,8 +17,10 @@ import {
   demoBuscar,
   demoClave,
   demoLetras,
+  demoListaYouTube,
   demoRescatar,
   demoVideoYouTube,
+  type PistaListaYouTube,
   type VideoYouTube,
 } from "@/server/demo-proxy";
 import type { Letras, PeticionLetras } from "@/server/letras";
@@ -220,6 +222,15 @@ export async function rescatarDemo(
 export async function videoYouTubeDemo(videoId: string): Promise<VideoYouTube | null> {
   try {
     return (await demoVideoYouTube({ data: { videoId } })) as VideoYouTube | null;
+  } catch {
+    return null;
+  }
+}
+
+/** Videos de una playlist pegada; el servidor los trae y cachea. */
+export async function listaYouTubeDemo(listaId: string): Promise<PistaListaYouTube[] | null> {
+  try {
+    return (await demoListaYouTube({ data: { listaId } })) as PistaListaYouTube[] | null;
   } catch {
     return null;
   }

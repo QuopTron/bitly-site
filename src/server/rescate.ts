@@ -1915,9 +1915,37 @@ type ResultadoBusquedaYattee = {
 
 type VideoYattee = {
   videoId?: string;
+  title?: string;
+  author?: string;
   lengthSeconds?: number;
   adaptiveFormats?: Array<{ itag?: number | string; type?: string; bitrate?: number; url?: string }>;
 };
+
+/**
+ * Metadata mínima de un video de YouTube para el enlace pegado. El oEmbed
+ * público no publica la duración, así que se completa con Invidious directo:
+ * es una sola petición HTTP y no dispara una extracción de audio. Si la
+ * instancia no contesta, se deja la duración en 0 y el video se resuelve igual
+ * por su videoId.
+ */
+export async function metaVideoYouTube(
+  videoId: string,
+): Promise<{ titulo: string; artista: string; duracion: number } | null> {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+  for (const base of invidiousVivas()) {
+    const v = await pedirInvidiousBusqueda<{
+      title?: string;
+      author?: string;
+      lengthSeconds?: number;
+    }>(base, `/api/v1/videos/${encodeURIComponent(videoId)}`, 6_000);
+    if (!v) continue;
+    const titulo = String(v.title ?? "").trim();
+    const artista = String(v.author ?? "").trim();
+    const duracion = Math.max(0, Math.round(Number(v.lengthSeconds ?? 0)));
+    if (titulo || duracion > 0) return { titulo, artista, duracion };
+  }
+  return null;
+}
 
 /** Último estado HTTP del canal de YouTube: explica un `null` en los logs. */
 let ultimoEstadoYt = 0;
@@ -2625,7 +2653,66 @@ export async function buscarYouTubeBackend(consulta: string, limite: number): Pr
   }
 }
 
-/* ── Catálogo (qobuz-web) ────────────────────────────────────────── */
+export type PistaListaYouTube = {
+  videoId: string;
+  titulo: string;
+  artista: string;
+  caratula: string;
+  duracion: number;
+};
+
+/**
+ * Videos de una playlist pegada como enlace. Se usa el mismo canal que la
+ * búsqueda: Invidious directo en producción y el backend local de yt-dlp en
+ * desarrollo. Devuelve como máximo 50 pistas, ya sin videos en vivo.
+ */
+export async function listaYouTube(listId: string): Promise<PistaListaYouTube[] | null> {
+  if (!/^[A-Za-z0-9_-]{10,}$/.test(listId)) return null;
+  const TOPE_LISTA = 50;
+
+  for (const base of invidiousVivas()) {
+    try {
+      const r = await pedirInvidiousBusqueda<{
+        author?: string;
+        videos?: Array<{ videoId?: string; title?: string; author?: string; lengthSeconds?: number }>;
+      }>(base, `/api/v1/playlists/${encodeURIComponent(listId)}`, TIMEOUT_YT_BUSQUEDA_MS);
+      const videos = Array.isArray(r?.videos) ? r.videos : [];
+      const items = videos
+        .filter((v) => !!v.videoId && /^[A-Za-z0-9_-]{11}$/.test(v.videoId))
+        .slice(0, TOPE_LISTA)
+        .map((v) => ({
+          videoId: v.videoId as string,
+          titulo: String(v.title ?? "").trim(),
+          artista: String(v.author ?? r?.author ?? "").trim(),
+          caratula: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+          duracion: Math.max(0, Math.round(Number(v.lengthSeconds ?? 0))),
+        }));
+      if (items.length > 0) return items;
+    } catch {
+      // Base saturada/caída: se prueba la siguiente o el backend local.
+    }
+  }
+
+  const cfg = configYouTube();
+  if (!cfg.local) return null;
+  await despertarBackendYouTube(6_000);
+  const qs = new URLSearchParams({ listId, limite: String(TOPE_LISTA) });
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(), TIMEOUT_YT_BUSQUEDA_MS);
+  try {
+    const res = await fetch(`${cfg.local}/lista?${qs}`, {
+      headers: cabecerasBackend(),
+      signal: control.signal,
+    });
+    if (!res.ok) return null;
+    const cuerpo = (await res.json()) as { items?: PistaListaYouTube[] };
+    return Array.isArray(cuerpo.items) ? cuerpo.items : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(reloj);
+  }
+}
 
 /** Sesión del sandbox del catálogo: no pertenece a ninguna pestaña. */
 const SESION_CATALOGO = "catalogo-rescate";

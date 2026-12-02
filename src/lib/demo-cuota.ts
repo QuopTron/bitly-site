@@ -186,8 +186,8 @@ export function useCuota(): Cuota {
         if (vivo) setCuenta(false);
         return;
       }
-      import("@/server/cuentas")
-        .then((m) => m.miCuenta({ data: { token } }))
+      import("@/server/cuenta-nivel")
+        .then((m) => m.nivelCuenta({ data: { token } }))
         .then((r) => {
           if (!vivo) return;
           setCuenta(r.ok);

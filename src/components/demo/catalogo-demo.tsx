@@ -267,8 +267,17 @@ export function FilaCancion({
           </span>
         </span>
       </button>
+      {p.forzarVideo && (
+        <span className="shrink-0 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-red-400">
+          YouTube
+        </span>
+      )}
       {p.duracion > 0 && (
-        <span className="hidden shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground sm:block">
+        <span
+          className={`shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground ${
+            p.forzarVideo ? "block" : "hidden sm:block"
+          }`}
+        >
           {mmss(p.duracion)}
         </span>
       )}

@@ -9,8 +9,8 @@ import { format, useCurrency } from "@/lib/currency";
 import { formatoCuenta, progresoOferta } from "@/lib/pricing";
 import { useFaseActual } from "@/lib/use-pricing";
 import { anotarCanalCaido, audioDe, buscar, buscarInicial, contenidoDe, pistaDeVideo, precalentarDemoInicial, SUGERIDAS, type Pista } from "@/lib/demo-catalog";
-import { idDeYouTube } from "@/lib/demo-youtube";
-import { videoYouTubeDemo } from "@/lib/demo-api";
+import { enlaceYouTube } from "@/lib/demo-youtube";
+import { listaYouTubeDemo, videoYouTubeDemo } from "@/lib/demo-api";
 import { consultarDescargas, descargarPista } from "@/lib/descargas-cuenta";
 import { leerTokenCuenta } from "@/lib/cuentas-cliente";
 import type { EstadoDescargasCuenta } from "@/server/descargas-cuenta";
@@ -497,11 +497,12 @@ export default function DemoPlayer({ onCuenta }: Props) {
       setBusquedaLenta(true);
     }, TOPE_BUSQUEDA_MS);
     try {
-      // Un enlace de YouTube pegado no se busca: ese video ES la pista. Se
-      // resuelve su metadata y el audio va directo al videoId, sin catálogos
-      // que puedan devolver otra versión de la misma canción.
-      const videoId = idDeYouTube(limpio);
-      if (videoId) {
+      // Un enlace de YouTube pegado no se busca: ese video (o esa playlist) ES
+      // la pista. Se resuelve su metadata y el audio va directo al videoId, sin
+      // catálogos que puedan devolver otra versión de la misma canción.
+      const enlace = enlaceYouTube(limpio);
+      if (enlace?.videoId) {
+        const videoId = enlace.videoId;
         const meta = await videoYouTubeDemo(videoId);
         if (orden !== busquedaEnCurso.current) return;
         const video = pistaDeVideo(videoId, {
@@ -521,6 +522,37 @@ export default function DemoPlayer({ onCuenta }: Props) {
         setLimitado(false);
         if (!cuota.sinCuota) precalentar([video]);
         requestAnimationFrame(() => listaRef.current?.scrollTo({ top: 0 }));
+        return;
+      }
+      if (enlace?.listaId) {
+        const lista = await listaYouTubeDemo(enlace.listaId);
+        if (orden !== busquedaEnCurso.current) return;
+        if (lista && lista.length > 0) {
+          const pistas = lista.map((v) =>
+            pistaDeVideo(v.videoId, {
+              titulo: v.titulo,
+              artista: v.artista,
+              caratula: v.caratula || null,
+              duracion: v.duracion,
+            }),
+          );
+          setExtension("ytmusic-spotiflac");
+          setFiltro("track");
+          setBusquedaLenta(false);
+          setResultados(pistas);
+          setListaActual(pistas);
+          setSinResultados(false);
+          setRespaldada(false);
+          setOtraFuente(null);
+          setLimitado(false);
+          if (!cuota.sinCuota) precalentar(pistas.slice(0, 3));
+          requestAnimationFrame(() => listaRef.current?.scrollTo({ top: 0 }));
+          return;
+        }
+        setBusquedaLenta(false);
+        setResultados([]);
+        setListaActual([]);
+        setSinResultados(true);
         return;
       }
 

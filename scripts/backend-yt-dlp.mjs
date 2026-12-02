@@ -18,6 +18,8 @@
  *       la canción (folklore de nicho, re-subidos): la demo la muestra igual y
  *       el audio se rescata con este mismo backend;
  *     · responde { items: [{ id, tipo, titulo, artista, caratula, duracionMs }] }.
+ *   GET /lista?listId=&limite=     → videos de una playlist (enlace pegado):
+ *     · misma forma que /buscar pero con `videoId` en cada item.
  *   GET /resolver?videoId= | ?titulo=&artista=&duracion=
  *                                  → JSON { videoId, titulo, duracion, stream }
  *     · con `videoId` resuelve ESE video directo (lo manda la demo cuando la
@@ -38,6 +40,11 @@ import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
 import { parseArgs } from "node:util";
+import {
+  candidatosElegibles,
+  normalizar,
+  puntuarCandidato,
+} from "./lib/youtube-match.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -74,7 +81,6 @@ function autorizado(req, url) {
 // no entrega formatos de audio a `web_embedded`/`mweb` en muchos videos, pero
 // `tv_embedded` y `android_vr` sí, sin PO token ni sesión.
 const CLIENTES = ["tv_embedded", "android_vr", "web_embedded", "mweb"];
-const MARGEN_DURACION_S = 40;
 const TIMEOUT_BUSQUEDA_MS = 20_000;
 const TIMEOUT_URL_MS = 15_000;
 const TTL_RESOLUCION_MS = 10 * 60 * 1000;
@@ -87,6 +93,8 @@ const tokens = new Map();
 const resoluciones = new Map();
 /** consulta normalizada → { valor, expira } — caché de la búsqueda de catálogo. */
 const busquedas = new Map();
+/** listId → { valor, expira } — caché de playlists planas. */
+const listas = new Map();
 
 function ytDlp(args, ms) {
   return new Promise((ok, mal) => {
@@ -100,10 +108,6 @@ function ytDlp(args, ms) {
       },
     );
   });
-}
-
-function normalizar(s) {
-  return (s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 /**
@@ -141,60 +145,6 @@ async function resolverUrl(videoId) {
   return null;
 }
 
-/**
- * Marcadores que convierten un video en "otra versión" (remix, directo, cover,
- * loop de una hora). Antes el backend elegía por duración o, si no había,
- * `filas[0]`: podía devolver un remix o un mix cuando el catálogo no publicaba
- * duración. Además, el pedido puede PEDIR la variante (título con "extended"),
- * y entonces no penaliza.
- */
-const MARCADORES_VERSION = [
-  /\bremix\b/, /\brework\b/, /\bbootleg\b/, /\bflip\b/, /\bcover\b/, /\blive\b/,
-  /\ben vivo\b/, /\bofficial\b/, /\boficial\b/, /\baudio\b/, /\blyrics?\b/, /\bletra\b/,
-  /\bvideo\b/, /\bhd\b/, /\b4k\b/, /\bprod\b/, /\bfeat\b/, /\bft\b/, /\binstrumental\b/,
-  /\bextended\b/, /\bextendida\b/, /\bremaster(ed)?\b/, /\bsped up\b/, /\bslowed\b/,
-  /\breverb\b/, /\bnightcore\b/, /\b1 ?hour\b/, /\bloop\b/, /\bkaraoke\b/,
-];
-
-function marcadoresVersion(texto) {
-  const t = String(texto ?? "").toLowerCase();
-  return MARCADORES_VERSION.map((re) => re.test(t));
-}
-
-function palabras(texto) {
-  return normalizar(texto).split(" ").filter((w) => w.length > 1);
-}
-
-/** Fracción de palabras del pedido que aparecen en el candidato. */
-function cobertura(pedido, candidato) {
-  const pide = palabras(pedido);
-  if (pide.length === 0) return 0;
-  const tiene = new Set(palabras(candidato));
-  return pide.filter((w) => tiene.has(w)).length / pide.length;
-}
-
-function puntuarCandidato(fila, titulo, artista, duracionS) {
-  const cob = cobertura(titulo, fila.tituloVideo);
-  let punto = cob * 600;
-
-  if (artista) punto += cobertura(artista, fila.canal ?? "") * 200;
-
-  if (duracionS > 0 && fila.duracion > 0) {
-    const dif = Math.abs(fila.duracion - duracionS);
-    if (dif <= 10) punto += 500;
-    else if (dif <= MARGEN_DURACION_S) punto += 250;
-    else if (dif <= 120) punto += 50;
-    else punto -= 400;
-  }
-
-  // Versión no pedida: resta fuerte. Si el pedido la menciona, no penaliza.
-  const pedidas = marcadoresVersion(`${titulo} ${artista}`);
-  const tiene = marcadoresVersion(fila.tituloVideo);
-  for (let i = 0; i < tiene.length; i++) {
-    if (tiene[i] && !pedidas[i]) punto -= 700;
-  }
-  return { ...fila, punto, cobertura: cob };
-}
 
 /** Busca la pista y devuelve { videoId, titulo, duracion, url } o null. */
 async function buscarPista(titulo, artista, duracionS) {
@@ -250,15 +200,7 @@ async function buscarPista(titulo, artista, duracionS) {
     // Primero los que coinciden en duración; si ninguno, se acepta una
     // coincidencia de título MUY fuerte (por si el catálogo trae mal la
     // duración). Nunca se elige "el primero" a ciegas.
-    const porDuracion = evaluadas.filter(
-      (f) => f.duracion <= 0 || duracionS <= 0 || Math.abs(f.duracion - duracionS) <= MARGEN_DURACION_S,
-    );
-    const lista = porDuracion.length > 0
-      ? porDuracion
-      : evaluadas.filter((f) => f.cobertura >= 0.75 && f.punto > 0);
-
-    for (const elegida of lista) {
-      if (elegida.cobertura < 0.5 || !Number.isFinite(elegida.punto) || elegida.punto < 0) continue;
+    for (const elegida of candidatosElegibles(evaluadas, duracionS)) {
       const url = await resolverUrl(elegida.videoId);
       if (url) return { ...elegida, url };
     }
@@ -413,6 +355,73 @@ async function manejarBuscar(res, url) {
   json(res, 200, { items });
 }
 
+/**
+ * Lista de reproducción plana: una sola petición trae los videos con título,
+ * canal y duración, sin extraer audio. Se usa cuando el visitante pega un
+ * enlace de playlist; luego cada pista se resuelve por su videoId.
+ */
+async function buscarListaYouTube(listId, limite) {
+  if (!/^[A-Za-z0-9_-]{10,}$/.test(listId)) return null;
+  const ahora = Date.now();
+  podar(listas, ahora);
+  const cacheada = listas.get(listId);
+  if (cacheada && cacheada.expira > ahora) return cacheada.valor;
+
+  const n = Math.max(1, Math.min(50, limite));
+  let salida = null;
+  for (const cliente of CLIENTES) {
+    try {
+      salida = await ytDlp(
+        [
+          "--flat-playlist",
+          `--extractor-args=youtube:player-client=${cliente}`,
+          "--playlist-end",
+          String(n),
+          "--print",
+          "%(duration)s|%(id)s|%(title)s|%(channel)s",
+          `https://www.youtube.com/playlist?list=${listId}`,
+        ],
+        TIMEOUT_BUSQUEDA_MS,
+      );
+      break;
+    } catch (e) {
+      console.error(`[yt-dlp] lista con ${cliente}: ${e.message}`);
+    }
+  }
+  if (salida == null) return null;
+
+  const items = [];
+  for (const linea of salida.split("\n")) {
+    const l = linea.trim();
+    if (!l) continue;
+    const partes = l.split("|");
+    if (partes.length < 4) continue;
+    const dur = Number(partes[0]);
+    const id = partes[1];
+    const canal = partes[partes.length - 1];
+    const titulo = partes.slice(2, partes.length - 1).join("|");
+    if (!id || id === "NA" || !titulo || titulo === "NA") continue;
+    items.push({
+      videoId: id,
+      titulo,
+      artista: canal && canal !== "NA" ? canal : "",
+      caratula: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      duracion: Number.isFinite(dur) ? Math.max(0, Math.round(dur)) : 0,
+    });
+  }
+  listas.set(listId, { valor: items, expira: ahora + TTL_BUSQUEDA_MS });
+  return items;
+}
+
+async function manejarLista(res, url) {
+  const listId = (url.searchParams.get("listId") ?? url.searchParams.get("list") ?? "").trim();
+  const limite = Math.max(1, Math.min(50, Number(url.searchParams.get("limite") ?? 50) || 50));
+  if (!listId) return json(res, 400, { error: "falta listId" });
+  const items = await buscarListaYouTube(listId, limite);
+  if (!items) return json(res, 502, { error: "youtube no respondió" });
+  json(res, 200, { items });
+}
+
 async function manejarAudio(res, token) {
   const entrada = tokens.get(token);
   if (!entrada || entrada.expira <= Date.now()) return json(res, 404, { error: "token vencido" });
@@ -451,11 +460,12 @@ const servidor = createServer(async (req, res) => {
       return res.end();
     }
     if (url.pathname === "/salud") return json(res, 200, { ok: true });
-    if (url.pathname === "/buscar" || url.pathname === "/resolver") {
+    if (url.pathname === "/buscar" || url.pathname === "/resolver" || url.pathname === "/lista") {
       if (!autorizado(req, url)) return json(res, 401, { error: "token inválido" });
     }
     if (url.pathname === "/buscar") return await manejarBuscar(res, url);
     if (url.pathname === "/resolver") return await manejarResolver(res, url);
+    if (url.pathname === "/lista") return await manejarLista(res, url);
     const m = /^\/audio\/([A-Za-z0-9_-]+)$/.exec(url.pathname);
     if (m) return await manejarAudio(res, m[1]);
     json(res, 404, { error: "ruta desconocida" });
@@ -471,3 +481,4 @@ servidor.listen(PUERTO, HOST, () => {
   if (TOKEN_COMPARTIDO) console.log("  protegido con YT_DLP_TOKEN (el sitio tiene que mandar el mismo)");
   console.log("  (Ctrl+C para cerrar)");
 });
+

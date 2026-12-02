@@ -40,8 +40,8 @@ export function useNivelCuenta(): Nivel {
     let vivo = true;
 
     const consultar = (token: string) => {
-      import("@/server/cuentas")
-        .then((m) => m.miCuenta({ data: { token } }))
+      import("@/server/cuenta-nivel")
+        .then((m) => m.nivelCuenta({ data: { token } }))
         .then((r) => {
           // Token inválido: seguimos mostrando "free" hasta que el modal de
           // cuenta lo limpie, así no parpadea a invitado por un fallo de red.

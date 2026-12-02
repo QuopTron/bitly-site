@@ -48,6 +48,8 @@ import {
   buscarBandcampItems,
   buscarYouTubeBackend,
   despertarCanalYouTube,
+  listaYouTube,
+  metaVideoYouTube,
   resolverAudio,
   type PeticionAudio,
 } from "@/server/rescate";
@@ -882,12 +884,37 @@ export type VideoYouTube = {
  * Metadata de un video de YouTube pegado como enlace.
  *
  * Se usa el oEmbed público (sin clave) porque el navegador no puede consultarlo
- * por CORS. Sin título igual sirve: el reproductor muestra un nombre genérico y
- * el audio se resuelve por el videoId, que es lo único que identifica el video.
+ * por CORS. El oEmbed no publica la duración, así que se completa con el mismo
+ * canal que resuelve el audio (Yattee); si ese canal está dormido o cae, el
+ * enlace igual sirve: el reproductor muestra un nombre genérico y el audio se
+ * resuelve por el videoId, que es lo único que identifica el video.
+ *
+ * Las respuestas buenas se cachean unos minutos: pegar el mismo enlace, o
+ * recargar la página, no vuelve a pagar la extracción del video.
  */
+const META_VIDEO_TTL_MS = 10 * 60 * 1000;
+const META_VIDEO_MAX = 200;
+const metasVideo = new Map<string, { valor: VideoYouTube; expira: number }>();
+
+/** Cupo aparte del de búsqueda: resolver metadata no puede ser un proxy abierto. */
+const dentroDeCupoVideo = crearCupo(40, 2000);
+
+function guardarMetaVideo(videoId: string, valor: VideoYouTube): void {
+  if (metasVideo.size >= META_VIDEO_MAX) {
+    const primero = metasVideo.keys().next().value;
+    if (primero) metasVideo.delete(primero);
+  }
+  metasVideo.set(videoId, { valor, expira: Date.now() + META_VIDEO_TTL_MS });
+}
+
 async function videoYouTubeImpl(videoId: string): Promise<VideoYouTube | null> {
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+
+  const guardada = metasVideo.get(videoId);
+  if (guardada && guardada.expira > Date.now()) return guardada.valor;
+
   const caratula = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  let meta: VideoYouTube | null = null;
   try {
     const url = `https://www.youtube.com/oembed?url=${encodeURIComponent(
       `https://www.youtube.com/watch?v=${videoId}`,
@@ -902,7 +929,7 @@ async function videoYouTubeImpl(videoId: string): Promise<VideoYouTube | null> {
         author_name?: string;
         thumbnail_url?: string;
       };
-      return {
+      meta = {
         id: videoId,
         titulo: String(d.title ?? "").trim(),
         artista: String(d.author_name ?? "").trim() || "YouTube",
@@ -911,14 +938,80 @@ async function videoYouTubeImpl(videoId: string): Promise<VideoYouTube | null> {
       };
     }
   } catch {
-    // Sin oEmbed se devuelve lo mínimo; el play resuelve el video igual.
+    // Sin oEmbed se intenta el canal de YouTube; si también falla, queda lo mínimo.
   }
-  return { id: videoId, titulo: "", artista: "YouTube", caratula, duracion: 0 };
+
+  // El oEmbed nunca trae duración y puede no traer título: se completa por
+  // Invidious, con un tope corto para que un enlace pegado no espere de más.
+  if (!meta?.titulo || meta.duracion <= 0) {
+    const extra = await Promise.race([
+      metaVideoYouTube(videoId).catch(() => null),
+      new Promise<null>((listo) => setTimeout(() => listo(null), 4_000)),
+    ]);
+    if (extra) {
+      meta = {
+        id: videoId,
+        titulo: meta?.titulo || extra.titulo,
+        artista:
+          meta && meta.artista !== "YouTube" ? meta.artista : extra.artista || meta?.artista || "YouTube",
+        caratula: meta?.caratula || caratula,
+        duracion: meta?.duracion || extra.duracion,
+      };
+    }
+  }
+
+  if (!meta) meta = { id: videoId, titulo: "", artista: "YouTube", caratula, duracion: 0 };
+
+  // Sólo se cachea lo que sirve: un vacío por caída del canal debe reintentarse.
+  if (meta.titulo) guardarMetaVideo(videoId, meta);
+  return meta;
 }
 
 export const demoVideoYouTube = createServerFn({ method: "POST" })
   .validator((d: { videoId: string }) => d)
-  .handler(async ({ data }): Promise<VideoYouTube | null> => videoYouTubeImpl(data.videoId));
+  .handler(async ({ data }): Promise<VideoYouTube | null> => {
+    if (!dentroDeCupoVideo(await quienSolicita())) return null;
+    return videoYouTubeImpl(data.videoId);
+  });
+
+export type PistaListaYouTube = {
+  videoId: string;
+  titulo: string;
+  artista: string;
+  caratula: string;
+  duracion: number;
+};
+
+/**
+ * Playlist pegada como enlace. Misma idea que la metadata de un video: se
+ * cachea unos minutos y tiene cupo propio para no convertirse en un proxy
+ * abierto contra YouTube.
+ */
+const LISTA_YT_TTL_MS = 5 * 60 * 1000;
+const LISTA_YT_MAX = 100;
+const listasYt = new Map<string, { valor: PistaListaYouTube[]; expira: number }>();
+const dentroDeCupoLista = crearCupo(20, 1200);
+
+export const demoListaYouTube = createServerFn({ method: "POST" })
+  .validator((d: { listaId: string }) => d)
+  .handler(async ({ data }): Promise<PistaListaYouTube[] | null> => {
+    const listaId = String(data.listaId ?? "").trim();
+    if (!/^[A-Za-z0-9_-]{10,}$/.test(listaId)) return null;
+
+    const guardada = listasYt.get(listaId);
+    if (guardada && guardada.expira > Date.now()) return guardada.valor;
+
+    if (!dentroDeCupoLista(await quienSolicita())) return null;
+    const items = await listaYouTube(listaId);
+    if (!items || items.length === 0) return null;
+
+    if (listasYt.size >= LISTA_YT_MAX) {
+      const primero = listasYt.keys().next().value;
+      if (primero) listasYt.delete(primero);
+    }
+    listasYt.set(listaId, { valor: items, expira: Date.now() + LISTA_YT_TTL_MS });
+    return items;
+  });
 
 /**
  * Letras para el karaoke. Es metadata, no audio: no hace falta cifrarla y la
