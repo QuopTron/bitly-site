@@ -271,23 +271,19 @@ function canalesCaidosAhora(): string[] {
  * de Cloudflare. El navegador del visitante sí sale con su propia IP y el
  * `<audio>` reproduce el stream proxeado (`local=true`) sin pelear con CORS.
  *
- * Se rotan instancia e itag en intentos sucesivos: si una base está caída o
- * ese formato no existe, el siguiente clic prueba otro. 140 = AAC (universal),
- * 251/250 = Opus.
+ * De las instancias públicas probadas, sólo esta entrega `/latest_version`
+ * (las demás devuelven 500/400 o un desafío HTML). En reintentos se cambia el
+ * formato: si uno no está disponible, el siguiente clic prueba otro.
+ * 140 = AAC (universal), 251/250 = Opus.
  */
-const INVIDIOUS_AUDIO = [
-  "https://yt.chocolatemoo53.com",
-  "https://inv.nadeko.net",
-  "https://invidious.tiekoetter.com",
-];
+const INVIDIOUS_AUDIO = "https://yt.chocolatemoo53.com";
 const ITAGS_AUDIO = [140, 251, 250];
 const intentosDirecto = new Map<string, number>();
 
 function audioYouTubeDirecto(videoId: string): string {
   const intento = intentosDirecto.get(videoId) ?? 0;
-  const base = INVIDIOUS_AUDIO[intento % INVIDIOUS_AUDIO.length];
-  const itag = ITAGS_AUDIO[Math.floor(intento / INVIDIOUS_AUDIO.length) % ITAGS_AUDIO.length];
-  return `${base}/latest_version?id=${encodeURIComponent(videoId)}&itag=${itag}&local=true`;
+  const itag = ITAGS_AUDIO[intento % ITAGS_AUDIO.length];
+  return `${INVIDIOUS_AUDIO}/latest_version?id=${encodeURIComponent(videoId)}&itag=${itag}&local=true`;
 }
 
 async function resolverAudio(

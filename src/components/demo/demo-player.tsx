@@ -245,6 +245,8 @@ export default function DemoPlayer({ onCuenta }: Props) {
   const evitarRef = useRef(new Map<string, string[]>());
   /** La pista que está en el <audio>, para el manejador de `error`. */
   const pistaRef = useRef<Pista | null>(null);
+  /** Un enlace de YouTube se reintenta solo una vez antes de pedir otro clic. */
+  const reintentoDirecto = useRef(new Set<string>());
   const resultadosRef = useRef<Pista[] | null>(null);
   const busquedaManual = useRef(false);
   const terminoRef = useRef("");
@@ -382,6 +384,14 @@ export default function DemoPlayer({ onCuenta }: Props) {
         }
         return prev;
       });
+      // Un stream directo puede caerse por una instancia lenta: se reintenta
+      // una vez con otro formato sin obligar al visitante a pulsar de nuevo.
+      if (actual?.forzarVideo && !reintentoDirecto.current.has(actual.id)) {
+        reintentoDirecto.current.add(actual.id);
+        setTimeout(() => {
+          if (pistaRef.current?.id === actual.id) reproducirRef.current(actual);
+        }, 600);
+      }
     };
     el.addEventListener("timeupdate", alTiempo);
     el.addEventListener("ended", alTerminar);
