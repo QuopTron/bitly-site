@@ -611,3 +611,69 @@ nombre no filtra nada. El `PUT` revalida el umbral en el servidor.
 Para probarlo: `POST /api/audio` con `{accion:"pedir", clave, calidad}` tres
 veces, aportar con `PUT /api/audio?clave&calidad` y `x-bitly-token`, y leerlo con
 `GET /api/audio?clave&calidad`.
+
+## 6. Audio de enlaces de YouTube sin depender de una instancia pública
+
+Un enlace pegado (`forzarVideo`) se resuelve en dos capas, en este orden:
+
+1. **Backend interno del sitio**: Yattee (`YATTEE_URL` + `YATTEE_AUTH`) o el
+   backend propio de yt-dlp (`YT_DLP_BACKEND_URL` + `YT_DLP_TOKEN`). Se acepta
+   sólo si devuelve `canal: "youtube"` (el videoId exacto). Tope: 4,5 s.
+2. **Invidious desde el navegador**: `VITE_INVIDIOUS_DIRECTO` +
+   `/latest_version?id=<videoId>&itag=140&local=true`. El `<audio>` lo pide con
+   la IP del visitante, así que no sufre el 403 que Cloudflare recibe. La CSP ya
+   permite `media-src https:`.
+
+Si el backend interno no contesta en 4,5 s, se usa el navegador y no se vuelve a
+intentar el interno por 5 minutos (para no repetir la espera en cada clic).
+
+### 6.1 Backend propio de yt-dlp (recomendado para no depender de terceros)
+
+El repo trae `deploy/yt-dlp-backend/Dockerfile` y `render.yaml`. En Render:
+
+1. New → Blueprint → elegir este repo (usa `render.yaml`).
+2. Definir `YT_DLP_TOKEN` (secreto largo) y esperar el build.
+3. En Cloudflare Pages → Settings → Variables and secrets:
+   - `YT_DLP_BACKEND_URL=https://<servicio>.onrender.com`
+   - `YT_DLP_TOKEN=<el mismo secreto>`
+4. Redeploy. Para mantenerlo despierto, cargar `YT_DLP_BACKEND_URL` en los
+   secrets de GitHub: `yattee-warm` lo pinguea cada 10 minutos.
+
+Comprobar: `curl $YT_DLP_BACKEND_URL/salud` y luego pegar un enlace en la demo.
+
+### 6.2 Yattee propio (Invidious + PO token)
+
+Cargar en los secrets de GitHub `YATTEE_URL`, `YATTEE_AUTH`, opcional
+`INVIDIOUS_INSTANCE` y `YATTEE_ACTIVAR_POT=1`. El workflow `yattee-warm` vuelve a
+aplicar los ajustes por API cada 10 minutos (Render sin disco persistente los
+pierde al reiniciar):
+
+```bash
+YATTEE_URL=https://yattee-server-2j61.onrender.com \
+YATTEE_AUTH='usuario:clave' ACTIVAR_POT=1 INVIDIOUS_INSTANCE=https://inv.tudominio.com \
+  node scripts/configurar-yattee.mjs
+```
+
+Si sigue devolviendo 0 formatos, el bloqueo es de IP/yt-dlp: probar
+`ACTIVAR_POT=1` y, en Render, "Clear build cache & deploy" para actualizar
+yt-dlp.
+
+### 6.3 Invidious autoalojado (para el paso 2)
+
+Invidious oficial requiere Postgres y el companion. La vía soportada es clonar
+`https://github.com/iv-org/invidious` y usar su `docker-compose.yml` de
+producción (imagen `quay.io/invidious/invidious:latest` +
+`quay.io/invidious/invidious-companion:latest`, con `hmac_key`,
+`invidious_companion_key` y `SERVER_SECRET_KEY` propios). Publicarlo por HTTPS
+detrás de un reverse proxy.
+
+Luego, en Cloudflare Pages (build) y en `.env` local:
+
+```bash
+VITE_INVIDIOUS_DIRECTO=https://inv.tudominio.com
+INVIDIOUS_URLS=https://inv.tudominio.com
+```
+
+`VITE_` se inyecta en el bundle del navegador; `INVIDIOUS_URLS` es para el
+worker. Con eso el paso 2 deja de apuntar a una instancia pública.
+

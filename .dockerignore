@@ -1,0 +1,12 @@
+node_modules
+dist
+.tanstack
+.git
+.wrangler
+.wrangler-verif
+public/app
+scripts/.cache
+scripts/keys
+capturas-reales
+*.log
+.env

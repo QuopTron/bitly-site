@@ -1,0 +1,16 @@
+# Blueprint de Render para el backend propio de yt-dlp.
+# Crear un Blueprint apuntando a este repo y definir YT_DLP_TOKEN.
+services:
+  - type: web
+    name: bitly-yt-dlp
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerContext: .
+    dockerfilePath: ./deploy/yt-dlp-backend/Dockerfile
+    healthCheckPath: /salud
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: YT_DLP_TOKEN
+        sync: false

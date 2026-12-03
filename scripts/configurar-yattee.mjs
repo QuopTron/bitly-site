@@ -16,6 +16,7 @@ const BASE = (process.env.YATTEE_URL ?? "https://yattee-server-2j61.onrender.com
 const AUTH = process.env.YATTEE_AUTH ?? "";
 const INSTANCE = (process.env.INVIDIOUS_INSTANCE ?? "https://yt.chocolatemoo53.com").replace(/\/+$/, "");
 const CONSULTA = process.env.CONSULTA ?? "Meet Los Thuthanaka Pitchfork";
+const ACTIVAR_POT = /^(1|true|si|sí)$/i.test((process.env.ACTIVAR_POT ?? "").trim());
 
 if (!AUTH) {
   console.error("Falta YATTEE_AUTH (usuario:clave).");
@@ -41,6 +42,7 @@ const ajustes = {
   invidious_proxy_captions: true,
   invidious_proxy_thumbnails: true,
   invidious_local_streams: true,
+  ...(ACTIVAR_POT ? { yt_pot_enabled: true } : {}),
 };
 
 async function pedir(ruta, opciones = {}, ms = 120_000) {
@@ -77,7 +79,7 @@ if (!guardado.ok) {
 
 const s = guardado.cuerpo ?? {};
 console.log(
-  `Ajustes: invidious=${s.invidious_enabled} instancia=${s.invidious_instance} local=${s.invidious_local_streams}`,
+  `Ajustes: invidious=${s.invidious_enabled} instancia=${s.invidious_instance} local=${s.invidious_local_streams} pot=${s.yt_pot_enabled ?? "?"}`,
 );
 
 const busqueda = await pedir(`/api/v1/search?q=${encodeURIComponent(CONSULTA)}&type=video`, {}, 120_000);

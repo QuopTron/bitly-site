@@ -271,12 +271,17 @@ function canalesCaidosAhora(): string[] {
  * de Cloudflare. El navegador del visitante sí sale con su propia IP y el
  * `<audio>` reproduce el stream proxeado (`local=true`) sin pelear con CORS.
  *
- * De las instancias públicas probadas, sólo esta entrega `/latest_version`
- * (las demás devuelven 500/400 o un desafío HTML). En reintentos se cambia el
- * formato: si uno no está disponible, el siguiente clic prueba otro.
- * 140 = AAC (universal), 251/250 = Opus.
+ * La base es configurable en build con `VITE_INVIDIOUS_DIRECTO`: si se
+ * autoaloja Invidious, se apunta ahí y deja de depender de una instancia
+ * pública. Sin la env se usa la instancia que hoy responde.
+ *
+ * En reintentos se cambia el formato: si uno no está disponible, el siguiente
+ * clic prueba otro. 140 = AAC (universal), 251/250 = Opus.
  */
-const INVIDIOUS_AUDIO = "https://yt.chocolatemoo53.com";
+const INVIDIOUS_AUDIO =
+  String(import.meta.env.VITE_INVIDIOUS_DIRECTO ?? "")
+    .trim()
+    .replace(/\/+$/, "") || "https://yt.chocolatemoo53.com";
 const ITAGS_AUDIO = [140, 251, 250];
 const intentosDirecto = new Map<string, number>();
 
@@ -286,25 +291,34 @@ function audioYouTubeDirecto(videoId: string): string {
   return `${INVIDIOUS_AUDIO}/latest_version?id=${encodeURIComponent(videoId)}&itag=${itag}&local=true`;
 }
 
+/**
+ * Enlaces pegados: se prefiere el canal YouTube del servidor (Yattee o backend
+ * yt-dlp propio) y sólo se cae al Invidious del navegador si no contesta a
+ * tiempo. El tope es corto para que un backend dormido no congele el clic; al
+ * fallar se recuerda unos minutos y los siguientes van directo.
+ */
+const INTERNO_TOPE_MS = 4_500;
+const INTERNO_CAIDO_MS = 5 * 60_000;
+let internoCaidoHasta = 0;
+
+function recordarAudio(p: Pista, audio: AudioRescatado): AudioRescatado {
+  p.audioUrl = audio.url;
+  p.canal = audio.canal ?? null;
+  if (audio.duracion > 0) p.duracion = audio.duracion;
+  guardarResuelto(p, audio);
+  preconnectAudio(audio.url);
+  calentarAudio(audio.url);
+  return audio;
+}
+
 async function resolverAudio(
   p: Pista,
   evitar: string[] = [],
   topeMs?: number,
 ): Promise<AudioRescatado | null> {
   const videoId = p.id.split(":").slice(2).join(":");
-  // Enlace pegado: el videoId ES la identidad pedida. En producción el servidor
-  // no puede extraerlo (Yattee sin formatos e Invidious bloqueado desde
-  // Cloudflare), así que se reproduce directo desde el navegador para no hacer
-  // esperar 30-90 s a un servidor que igual va a fallar. Invidious con
-  // `local=true` proxea el stream y el `<audio>` lo pide desde la IP del
-  // visitante; no necesita CORS y la CSP ya permite `https:`.
-  if (p.forzarVideo && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-    const directo = audioYouTubeDirecto(videoId);
-    p.audioUrl = directo;
-    preconnectAudio(directo);
-    return { url: directo, duracion: p.duracion, proveedor: "invidious-directo" };
-  }
-  const audio = await rescatarDemo({
+  const forzado = p.forzarVideo && /^[A-Za-z0-9_-]{11}$/.test(videoId);
+  const peticion = {
     titulo: p.titulo,
     artista: p.artista,
     album: p.album,
@@ -318,17 +332,31 @@ async function resolverAudio(
     codigo: codigoPremiumGuardado(),
     token: leerTokenCuenta(),
     evitar,
-  }, topeMs);
+  };
+
+  if (forzado) {
+    // Primero el backend interno (Yattee/yt-dlp propio). Sólo vale si devolvió
+    // audio de YouTube: un catálogo podría ser otra versión de la canción.
+    // Si venimos de un enlace que no abrió (`evitar`), se salta el interno: el
+    // servidor podría devolver la misma URL cacheada y el reintento no serviría.
+    if (Date.now() >= internoCaidoHasta && evitar.length === 0) {
+      const interno = await rescatarDemo(peticion, INTERNO_TOPE_MS);
+      if (interno?.url && interno.canal === "youtube") return recordarAudio(p, interno);
+      internoCaidoHasta = Date.now() + INTERNO_CAIDO_MS;
+    }
+    // Respaldo inmediato sin depender del worker: el `<audio>` pide el stream
+    // proxeado por Invidious desde la IP del visitante (sin CORS).
+    const directo = audioYouTubeDirecto(videoId);
+    p.audioUrl = directo;
+    preconnectAudio(directo);
+    return { url: directo, duracion: p.duracion, proveedor: "invidious-directo" };
+  }
+
+  const audio = await rescatarDemo(peticion, topeMs);
   // El servidor también contesta `{ motivo }` cuando ningún canal encontró
   // audio: sin `url` no hay nada que reproducir, aunque el objeto sea truthy.
   if (!audio?.url) return audio ?? null;
-  p.audioUrl = audio.url;
-  p.canal = audio.canal ?? null;
-  if (audio.duracion > 0) p.duracion = audio.duracion;
-  guardarResuelto(p, audio);
-  preconnectAudio(audio.url);
-  calentarAudio(audio.url);
-  return audio;
+  return recordarAudio(p, audio);
 }
 
 const preconnectados = new Set<string>();

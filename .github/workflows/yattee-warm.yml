@@ -13,13 +13,20 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: Despertar los backends de audio
         env:
           YATTEE_URL: ${{ secrets.YATTEE_URL }}
           YATTEE_URL_2: ${{ secrets.YATTEE_URL_2 }}
           YATTEE_URL_3: ${{ secrets.YATTEE_URL_3 }}
           YATTEE_AUTH: ${{ secrets.YATTEE_AUTH }}
+          YT_DLP_BACKEND_URL: ${{ secrets.YT_DLP_BACKEND_URL }}
         run: |
+          if [ -n "$YT_DLP_BACKEND_URL" ]; then
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 120 "$YT_DLP_BACKEND_URL/salud" || echo 000)
+            echo "yt-dlp propio $YT_DLP_BACKEND_URL -> $code"
+          fi
           if [ -z "$YATTEE_URL" ]; then
             echo "Sin el secreto YATTEE_URL: no hay nada que despertar."
             exit 0
@@ -35,3 +42,19 @@ jobs:
             code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 120 "${auth[@]}" "$base/" || echo 000)
             echo "$base -> $code"
           done
+
+      # Render sin disco persistente pierde los ajustes al reiniciar y vuelve a
+      # yt-dlp (0 formatos). Si hay credenciales, se reaplican por API: Invidious
+      # interno y, si se pide, el proveedor de PO token.
+      - name: Reaplicar ajustes de Yattee
+        env:
+          YATTEE_URL: ${{ secrets.YATTEE_URL }}
+          YATTEE_AUTH: ${{ secrets.YATTEE_AUTH }}
+          INVIDIOUS_INSTANCE: ${{ secrets.INVIDIOUS_INSTANCE }}
+          ACTIVAR_POT: ${{ secrets.YATTEE_ACTIVAR_POT }}
+        run: |
+          if [ -z "$YATTEE_AUTH" ]; then
+            echo "Sin el secreto YATTEE_AUTH: no se reaplican ajustes."
+            exit 0
+          fi
+          node scripts/configurar-yattee.mjs
