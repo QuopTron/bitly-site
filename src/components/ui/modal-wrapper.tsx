@@ -105,7 +105,7 @@ export default function ModalWrapper({ open, onClose, title, subtitle, icon, anc
         aria-modal="true"
         aria-labelledby={tituloId}
         tabIndex={-1}
-        className={`animate-in zoom-in-95 relative flex max-h-[92dvh] w-full flex-col overflow-hidden border border-foreground/25 bg-card sombra-tag outline-none duration-200 [border-radius:26px_6px_26px_6px] sm:max-h-[88dvh] ${
+        className={`animate-in zoom-in-95 relative flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden border border-foreground/25 bg-card sombra-tag outline-none duration-200 [border-radius:26px_6px_26px_6px] sm:max-h-[88dvh] ${
           ancho === "amplio" ? "max-w-2xl" : "max-w-xl"
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -123,7 +123,7 @@ export default function ModalWrapper({ open, onClose, title, subtitle, icon, anc
           <X className="h-3.5 w-3.5" />
         </button>
 
-        <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 [scrollbar-width:none] sm:p-6 [&::-webkit-scrollbar]:hidden">
+        <div className="relative min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] [-webkit-overflow-scrolling:touch] [scrollbar-color:var(--color-primary)_transparent] [scrollbar-width:thin] sm:p-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-primary/30">
           <div className="mb-4 pr-8 sm:mb-5">
             {icon && (
               <div className="mancha mb-3 flex h-11 w-11 -rotate-3 items-center justify-center border border-primary/30 bg-primary/10 sm:h-12 sm:w-12">

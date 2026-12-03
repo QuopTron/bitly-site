@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as RevendedorRouteImport } from './routes/revendedor'
+import { Route as ServidoresRouteImport } from './routes/servidores'
 import { Route as ApiArtistaRouteImport } from './routes/api/artista'
 import { Route as ApiAudioRouteImport } from './routes/api/audio'
 import { Route as ApiCatalogoRouteImport } from './routes/api/catalogo'
@@ -39,6 +40,11 @@ const AdminRoute = AdminRouteImport.update({
 const RevendedorRoute = RevendedorRouteImport.update({
   id: '/revendedor',
   path: '/revendedor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ServidoresRoute = ServidoresRouteImport.update({
+  id: '/servidores',
+  path: '/servidores',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiArtistaRoute = ApiArtistaRouteImport.update({
@@ -111,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/revendedor': typeof RevendedorRoute
+  '/servidores': typeof ServidoresRoute
   '/api/artista': typeof ApiArtistaRouteWithChildren
   '/api/audio': typeof ApiAudioRoute
   '/api/catalogo': typeof ApiCatalogoRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/revendedor': typeof RevendedorRoute
+  '/servidores': typeof ServidoresRoute
   '/api/artista': typeof ApiArtistaRouteWithChildren
   '/api/audio': typeof ApiAudioRoute
   '/api/catalogo': typeof ApiCatalogoRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/revendedor': typeof RevendedorRoute
+  '/servidores': typeof ServidoresRoute
   '/api/artista': typeof ApiArtistaRouteWithChildren
   '/api/audio': typeof ApiAudioRoute
   '/api/catalogo': typeof ApiCatalogoRoute
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/revendedor'
+    | '/servidores'
     | '/api/artista'
     | '/api/audio'
     | '/api/catalogo'
@@ -186,6 +196,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/revendedor'
+    | '/servidores'
     | '/api/artista'
     | '/api/audio'
     | '/api/catalogo'
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/revendedor'
+    | '/servidores'
     | '/api/artista'
     | '/api/audio'
     | '/api/catalogo'
@@ -223,6 +235,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   RevendedorRoute: typeof RevendedorRoute
+  ServidoresRoute: typeof ServidoresRoute
   ApiArtistaRoute: typeof ApiArtistaRouteWithChildren
   ApiAudioRoute: typeof ApiAudioRoute
   ApiCatalogoRoute: typeof ApiCatalogoRoute
@@ -258,6 +271,13 @@ declare module '@tanstack/react-router' {
       path: '/revendedor'
       fullPath: '/revendedor'
       preLoaderRoute: typeof RevendedorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/servidores': {
+      id: '/servidores'
+      path: '/servidores'
+      fullPath: '/servidores'
+      preLoaderRoute: typeof ServidoresRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/artista': {
@@ -370,6 +390,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   RevendedorRoute: RevendedorRoute,
+  ServidoresRoute: ServidoresRoute,
   ApiArtistaRoute: ApiArtistaRouteWithChildren,
   ApiAudioRoute: ApiAudioRoute,
   ApiCatalogoRoute: ApiCatalogoRoute,

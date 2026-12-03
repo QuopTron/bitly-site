@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import ModalWrapper from "@/components/ui/modal-wrapper";
 import NivelBadge from "@/components/ui/nivel-badge";
+import ServidoresEnVivo from "@/components/servidores-en-vivo";
 import { i18n, useI18n } from "@/lib/i18n";
 import { navegarA } from "@/lib/navegacion";
 import { referidoActual } from "@/lib/referidos";
@@ -1230,6 +1231,8 @@ export default function CuentaModal({ open, onClose }: Props) {
               </div>
             )}
           </div>
+
+          <ServidoresEnVivo />
 
           {/* Seguridad: los dos cambios piden un código al correo. */}
           <div className="rounded-2xl border border-border bg-background/40 p-3">

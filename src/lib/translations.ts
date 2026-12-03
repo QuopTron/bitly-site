@@ -1027,6 +1027,16 @@ export const DICT: Record<string, [string, string]> = {
   cuentaRescateCargando:["Cargando la configuración de la cuenta…",   "Loading your account configuration…"],
   cuentaRescateUrlMala: ["Alguna línea no es una dirección http(s).",  "One of the lines isn't an http(s) address."],
   cuentaRescateAbrir:   ["Configurar el rescate",                     "Configure the rescue"],
+  servidoresTitulo:     ["Servidores en vivo",                        "Live servers"],
+  servidoresDesc:       ["Estado de los canales de audio, probado desde el servidor del sitio. Si uno está caído, la demo cambia de fuente automáticamente.",
+                                                                       "Audio channel status, tested from the site's server. If one is down, the demo switches sources automatically."],
+  servidoresActualizar: ["Actualizar",                                "Refresh"],
+  servidoresProbando:   ["Probando los canales...",                   "Testing the channels..."],
+  servidoresCaidoDetalle:["No está respondiendo.",                     "Not responding."],
+  servidoresActualizado:["Actualizado {hora}",                        "Updated {hora}"],
+  servidoresError:      ["No pudimos leer el estado. Probá de nuevo en un momento.",
+                                                                       "We couldn't read the status. Try again in a moment."],
+  servidoresVolver:     ["Volver al inicio",                          "Back to home"],
 
   // ── Cuenta: reparto de códigos ──
   cuentaCodigosTitulo:  ["Códigos y personas",                       "Codes and people"],

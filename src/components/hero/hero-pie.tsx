@@ -1,4 +1,4 @@
-import { Download, Eye } from "lucide-react";
+import { Download, Eye, Radio } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Estrellas, con } from "@/components/comentarios/carrusel-opiniones";
 
@@ -44,6 +44,16 @@ export default function HeroPie({ total, vistas, promedio, opiniones }: Props) {
             {opiniones === 1 ? t("opinionesUna") : con(t("opinionesCuantas"), { n: opiniones })}
           </span>
         </span>
+
+        <span aria-hidden className="hidden h-4 w-px bg-border/70 sm:block" />
+
+        <a
+          href="/servidores"
+          className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+        >
+          <Radio className="h-3.5 w-3.5 text-primary" aria-hidden />
+          {t("servidoresTitulo")}
+        </a>
       </div>
 
       <span className="texto-marker rotate-[-2deg] text-[11px] text-muted-foreground sm:text-xs">

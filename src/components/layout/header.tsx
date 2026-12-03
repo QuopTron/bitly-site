@@ -1,4 +1,4 @@
-import { Sun, Moon, Globe, Menu, X, ChevronRight, MessageCircle, HelpCircle, Download, User, Gem, Ghost } from "lucide-react";
+import { Sun, Moon, Globe, Menu, X, ChevronRight, MessageCircle, HelpCircle, Download, User, Gem, Ghost, Radio } from "lucide-react";
 import splashBlanco64 from "@/assets/splash-blanco-64.webp";
 import splashBlanco96 from "@/assets/splash-blanco-96.webp";
 import splashBlanco from "@/assets/splash-blanco-128.webp";
@@ -314,6 +314,17 @@ export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuent
                   </span>
                   <ChevronRight aria-hidden className="h-3 w-3 opacity-50" />
                 </button>
+                <a
+                  href="/servidores"
+                  onClick={() => setMobileOpen(false)}
+                  className="texto-tag flex min-h-11 items-center justify-between gap-2 rounded-full border border-border/60 bg-background/45 px-3 text-[0.72rem] text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Radio aria-hidden className="h-3 w-3" />
+                    {t("servidoresTitulo")}
+                  </span>
+                  <ChevronRight aria-hidden className="h-3 w-3 opacity-50" />
+                </a>
               </nav>
             </div>
 
