@@ -230,6 +230,11 @@ function guardarResuelto(p: Pista, audio: AudioRescatado) {
 /** Un enlace directo que falló no debe reutilizarse al siguiente clic. */
 export function olvidarAudio(p: Pista): void {
   resueltos.delete(claveResuelto(p));
+  // La próxima resolución de este video prueba otra instancia/formato.
+  const videoId = p.id.split(":").slice(2).join(":");
+  if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+    intentosDirecto.set(videoId, (intentosDirecto.get(videoId) ?? 0) + 1);
+  }
 }
 
 /**
@@ -280,7 +285,6 @@ const intentosDirecto = new Map<string, number>();
 
 function audioYouTubeDirecto(videoId: string): string {
   const intento = intentosDirecto.get(videoId) ?? 0;
-  intentosDirecto.set(videoId, intento + 1);
   const base = INVIDIOUS_AUDIO[intento % INVIDIOUS_AUDIO.length];
   const itag = ITAGS_AUDIO[Math.floor(intento / INVIDIOUS_AUDIO.length) % ITAGS_AUDIO.length];
   return `${base}/latest_version?id=${encodeURIComponent(videoId)}&itag=${itag}&local=true`;
@@ -292,6 +296,18 @@ async function resolverAudio(
   topeMs?: number,
 ): Promise<AudioRescatado | null> {
   const videoId = p.id.split(":").slice(2).join(":");
+  // Enlace pegado: el videoId ES la identidad pedida. En producción el servidor
+  // no puede extraerlo (Yattee sin formatos e Invidious bloqueado desde
+  // Cloudflare), así que se reproduce directo desde el navegador para no hacer
+  // esperar 30-90 s a un servidor que igual va a fallar. Invidious con
+  // `local=true` proxea el stream y el `<audio>` lo pide desde la IP del
+  // visitante; no necesita CORS y la CSP ya permite `https:`.
+  if (p.forzarVideo && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+    const directo = audioYouTubeDirecto(videoId);
+    p.audioUrl = directo;
+    preconnectAudio(directo);
+    return { url: directo, duracion: p.duracion, proveedor: "invidious-directo" };
+  }
   const audio = await rescatarDemo({
     titulo: p.titulo,
     artista: p.artista,
@@ -309,23 +325,7 @@ async function resolverAudio(
   }, topeMs);
   // El servidor también contesta `{ motivo }` cuando ningún canal encontró
   // audio: sin `url` no hay nada que reproducir, aunque el objeto sea truthy.
-  if (!audio?.url) {
-    // Respaldo para un enlace pegado cuando ningún backend del servidor pudo
-    // extraerlo (Yattee sin formatos e Invidious bloqueado desde Cloudflare).
-    // Invidious con `local=true` proxea el stream y el NAVEGADOR lo pide desde
-    // su propia IP; el `<audio>` no necesita CORS y la CSP ya permite `https:`.
-    if (p.forzarVideo && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-      const directo = audioYouTubeDirecto(videoId);
-      p.audioUrl = directo;
-      return {
-        url: directo,
-        duracion: p.duracion,
-        proveedor: "invidious-directo",
-        motivo: audio?.motivo,
-      };
-    }
-    return audio ?? null;
-  }
+  if (!audio?.url) return audio ?? null;
   p.audioUrl = audio.url;
   p.canal = audio.canal ?? null;
   if (audio.duracion > 0) p.duracion = audio.duracion;
