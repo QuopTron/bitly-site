@@ -47,6 +47,15 @@ const mmss = (seg: number) => {
   return `${Math.floor(t / 60)}:${(t % 60).toString().padStart(2, "0")}`;
 };
 
+/** Ahorro de datos o red muy lenta: no conviene precargar vecinos. */
+function redLenta(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const red = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  return Boolean(red?.saveData) || /(^|-)2g$/.test(red?.effectiveType ?? "");
+}
+
 /**
  * Espera a que el <audio> tenga metadata utilizable. No se espera `canplay`
  * porque con `preload="none"` puede no llegar nunca antes de `play()`; con
@@ -241,6 +250,8 @@ export default function DemoPlayer({ onCuenta }: Props) {
   const repetirRef = useRef(false);
   const colaRef = useRef<Pista[]>([]);
   const reproducirRef = useRef<(p: Pista) => void>(() => {});
+  /** Pasa a la siguiente pista cuando termina la actual (lee `ended` viejo). */
+  const avanzarRef = useRef<() => boolean>(() => false);
   /** Canales que ya no abrieron para una pista: el rescate pide los demás. */
   const evitarRef = useRef(new Map<string, string[]>());
   /** La pista que está en el <audio>, para el manejador de `error`. */
@@ -293,10 +304,7 @@ export default function DemoPlayer({ onCuenta }: Props) {
       if (!vivo || !resuelto?.url || pendiente.current > 0 || pistaRef.current) return;
       const el = audio.current;
       if (!el) return;
-      const red = (navigator as Navigator & {
-        connection?: { saveData?: boolean; effectiveType?: string };
-      }).connection;
-      const lento = Boolean(red?.saveData) || /(^|-)2g$/.test(red?.effectiveType ?? "");
+      const lento = redLenta();
       try {
         el.preload = lento ? "metadata" : "auto";
         el.src = resuelto.url;
@@ -358,6 +366,9 @@ export default function DemoPlayer({ onCuenta }: Props) {
         reproducirRef.current(siguiente);
         return;
       }
+      // Sin cola, sigue la lista que se esta escuchando (o salta al azar si la
+      // aleatoria esta activa). Si no hay siguiente, recien ahi se detiene.
+      if (avanzarRef.current()) return;
       setSonando(false);
       setAvance(0);
     };
@@ -665,12 +676,17 @@ export default function DemoPlayer({ onCuenta }: Props) {
       el: HTMLAudioElement,
       p: Pista,
       resuelto: Awaited<ReturnType<typeof audioDe>>,
+      token?: number,
     ): Promise<boolean> => {
       let audio = resuelto;
-      // Tres intentos como máximo: el canal inicial y dos respaldos. Sumar un
+      // Tres intentos como maximo: el canal inicial y dos respaldos. Sumar un
       // cuarto alarga la espera y casi no suma chances (los canales restantes
-      // suelen compartir la misma caída de red o de identidad).
+      // suelen compartir la misma caida de red o de identidad).
       for (let intento = 0; intento < 3 && audio?.url; intento++) {
+        // Si mientras se resolvia este audio el visitante ya eligio otra pista,
+        // este intento no puede arrancar ni pisar la que esta sonando: seria
+        // justo el "cambio de cancion" que reproducia la anterior.
+        if (token !== undefined && token !== pendiente.current) return false;
         const mismaFuente =
           el.src === audio.url &&
           !el.error &&
@@ -689,10 +705,15 @@ export default function DemoPlayer({ onCuenta }: Props) {
         setPista(p);
         if (!mismaFuente) setAvance(0);
         if (await arrancar(el)) {
+          if (token !== undefined && token !== pendiente.current) {
+            el.pause();
+            return false;
+          }
           p.audioUrl = audio.url;
           p.canal = audio.canal ?? null;
           return true;
         }
+        if (token !== undefined && token !== pendiente.current) return false;
         const canal = audio.canal;
         if (canal) {
           anotarCanalCaido(canal);
@@ -729,7 +750,7 @@ export default function DemoPlayer({ onCuenta }: Props) {
       if (pista?.id === p.id && p.audioUrl) {
         const resuelto = { url: p.audioUrl, duracion: p.duracion, canal: p.canal ?? undefined };
         void (async () => {
-          const ok = await abrirYArrancar(el, p, resuelto);
+          const ok = await abrirYArrancar(el, p, resuelto, pendiente.current);
           setSonando(ok);
           if (!ok) setAvisoAudio(t("demoAudioNone"));
         })();
@@ -795,7 +816,7 @@ export default function DemoPlayer({ onCuenta }: Props) {
       // primer canal no abre, `abrirYArrancar` pide otro y la fila lo sigue
       // mostrando en vez de parecer que el toque no hizo nada.
       void (async () => {
-        const ok = await abrirYArrancar(el, p, audioResuelto);
+        const ok = await abrirYArrancar(el, p, audioResuelto, orden);
         clearTimeout(lento);
         if (orden !== pendiente.current) return;
         setPreparando(null);
@@ -821,16 +842,35 @@ export default function DemoPlayer({ onCuenta }: Props) {
     reproducirRef.current = (p) => void reproducir(p);
   }, [reproducir]);
 
+  /**
+   * Deja resueltos los audios de alrededor mientras suena la pista actual.
+   *
+   * Antes se pedia solo la siguiente y recien a los 2,5 s; al pulsar "siguiente"
+   * o al terminar, la extraccion arrancaba desde cero y el cambio se sentia
+   * lento. Ahora la siguiente, la anterior y lo primero de la cola se piden en
+   * cuanto el audio suena: el cambio reutiliza esa resolucion (y el `<audio>`
+   * ya tiene el host precalentado). No gasta cuota: solo `reproducir` gasta.
+   */
   useEffect(() => {
-    if (!sonando || !pista || aleatorio || repetir) return;
-    const indice = listaActual.findIndex((p) => p.id === pista.id);
-    const siguiente = indice >= 0 ? listaActual[indice + 1] : undefined;
-    if (!siguiente || siguiente.audioUrl) return;
-    const reloj = setTimeout(() => {
-      void audioDe(siguiente).catch(() => {});
-    }, 2_500);
-    return () => clearTimeout(reloj);
-  }, [aleatorio, listaActual, pista, repetir, sonando]);
+    if (!sonando || !pista || redLenta()) return;
+    const vecinos: Pista[] = [];
+    if (cola[0]) vecinos.push(cola[0]);
+    if (!aleatorio && listaActual.length > 1) {
+      const indice = listaActual.findIndex((p) => p.id === pista.id);
+      if (indice >= 0) {
+        const n = listaActual.length;
+        vecinos.push(listaActual[(indice + 1) % n], listaActual[(indice - 1 + n) % n]);
+      }
+    }
+    const vistos = new Set<string>();
+    for (const vecino of vecinos) {
+      if (!vecino || vecino.tipo !== "track" || vecino.audioUrl) continue;
+      if (vecino.id === pista.id || vistos.has(vecino.id) || precalentado.current.has(vecino.id)) continue;
+      vistos.add(vecino.id);
+      precalentado.current.add(vecino.id);
+      void audioDe(vecino).catch(() => {});
+    }
+  }, [aleatorio, cola, listaActual, pista, sonando]);
 
   /** El gesto de deslizar alterna: si ya estaba, se saca de la cola. */
   const alternarCola = useCallback((p: Pista) => {
@@ -872,6 +912,38 @@ export default function DemoPlayer({ onCuenta }: Props) {
     },
     [aleatorio, cola, indiceDe, listaActual, pista, reproducir],
   );
+
+  /**
+   * Siguiente automatico al terminar. Con aleatoria salta a otra distinta; sin
+   * ella sigue el orden de la lista y vuelve al principio. Si la lista tiene
+   * una sola pista se detiene (no se reproduce en bucle sin que lo pidan).
+   */
+  const avanzar = useCallback(() => {
+    const lista = listaActual;
+    const actual = pista;
+    if (!actual || lista.length <= 1) return false;
+    // Sin cupo no se encadena otra reproduccion sola: se detiene en vez de
+    // abrir el tope o gastar una cuota que el visitante no pidio.
+    if (!ilimitado && cuota.sinCuota) return false;
+    // Solo se encadena si la pista actual pertenece a esta lista. Un tema de
+    // la cola o un enlace suelto no debe saltar al primer resultado de otra
+    // busqueda al terminar.
+    const i = indiceDe(actual);
+    if (i < 0) return false;
+    if (aleatorio) {
+      let j = i;
+      while (j === i) j = Math.floor(Math.random() * lista.length);
+      void reproducir(lista[j]);
+      return true;
+    }
+    const siguiente = lista[i + 1] ?? lista[0];
+    void reproducir(siguiente);
+    return true;
+  }, [aleatorio, cuota.sinCuota, ilimitado, indiceDe, listaActual, pista, reproducir]);
+
+  useEffect(() => {
+    avanzarRef.current = avanzar;
+  }, [avanzar]);
 
   /** Filtro de canciones de la fuente activa: adónde vuelve un item abierto. */
   const filtroCanciones = info.filtros.find((f) => categoriaDeFiltro(f.id) === "tracks")?.id ?? null;

@@ -89,6 +89,28 @@ const pedida = puntuarCandidato(
 );
 chequear(pedida.punto > 0, "si el pedido menciona el remix, no se penaliza", pedida.punto);
 
+const cover = candidatosElegibles(
+  [puntuarCandidato(
+    { videoId: "d", tituloVideo: "Queen - Bohemian Rhapsody", canal: "Some Cover Band", duracion: 355 },
+    "Bohemian Rhapsody",
+    "Queen",
+    355,
+  )],
+  355,
+);
+chequear(cover.length === 0, "un cover con el mismo titulo no se elige", cover.length);
+
+const otroArtista = candidatosElegibles(
+  [puntuarCandidato(
+    { videoId: "e", tituloVideo: "Bohemian Rhapsody", canal: "Random Uploader", duracion: 355 },
+    "Bohemian Rhapsody",
+    "Queen",
+    355,
+  )],
+  355,
+);
+chequear(otroArtista.length === 0, "sin evidencia del artista no se resuelve", otroArtista.length);
+
 const soloTitulo = candidatosElegibles(
   [puntuarCandidato(
     { videoId: "x", tituloVideo: "Canserbero Enfermo", canal: "Canserbero", duracion: 500 },
