@@ -110,13 +110,11 @@ export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuent
         {/* Alto fijo por vista: el logo cambia de tamaño entre inicio y el resto,
             y sin este mínimo la cabecera encogía y corría todo el contenido. */}
         <div className="flex min-h-11 items-center gap-2 sm:min-h-12 sm:gap-2.5">
-          {/* El nombre accesible tiene que CONTENER el texto visible tal cual
-              («Bitly Powered by FloX»): con una coma en el medio, axe lo sigue
-              marcando como inconsistencia. */}
+          {/* Sin `aria-label`: el nombre accesible sale del texto visible, que
+              es lo que axe compara. El «Inicio» va sólo para lectores. */}
           <button
             type="button"
             onClick={alLogo}
-            aria-label={`Bitly ${t("poweredBy")} FloX — ${t("navInicio")}`}
             className="group flex min-w-0 shrink items-center gap-2 sm:gap-2.5"
           >
             <span
@@ -135,7 +133,7 @@ export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuent
               <img src={splashBlanco} srcSet={`${splashBlanco64} 64w, ${splashBlanco96} 96w, ${splashBlanco} 128w`} sizes="(min-width: 640px) 48px, 40px" alt="" width={128} height={128} className="logo-tema-oscuro h-full w-full object-contain" />
               <img src={splashNegro} srcSet={`${splashNegro64} 64w, ${splashNegro96} 96w, ${splashNegro} 128w`} sizes="(min-width: 640px) 48px, 40px" alt="" width={128} height={128} fetchPriority="low" className="logo-tema-claro h-full w-full object-contain" />
             </span>
-            <span aria-hidden className="flex min-w-0 flex-col text-left">
+            <span className="flex min-w-0 flex-col text-left">
               <span
                 className={`texto-tag texto-aerosol truncate leading-none transition-all duration-300 ${
                   enInicio ? "text-xl sm:text-[1.8rem]" : "text-lg sm:text-2xl"
@@ -143,10 +141,6 @@ export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuent
               >
                 Bitly
               </span>
-              {/* La marca visible («Bitly powered by FloX») va también en el
-                  aria-label del botón: si no, el nombre accesible no coincide
-                  con el texto que se ve y los lectores de pantalla y axe lo
-                  marcan como inconsistencia. */}
               <span
                 className={`overflow-hidden whitespace-nowrap text-[9px] uppercase tracking-[0.1em] text-muted-foreground transition-all duration-300 sm:text-xs sm:tracking-[0.22em] ${
                   enInicio ? "mt-0.5 max-h-4 translate-y-0 opacity-100" : "mt-0 max-h-0 -translate-y-1 opacity-0"
@@ -157,6 +151,7 @@ export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuent
                 <span className="font-semibold text-primary">X</span>
               </span>
             </span>
+            <span className="sr-only">{t("navInicio")}</span>
           </button>
 
           <span aria-hidden className="hidden h-7 w-px shrink-0 bg-border/70 lg:block" />

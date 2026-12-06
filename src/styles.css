@@ -564,6 +564,10 @@
 
   /* Marca de agua gigante al fondo, como un tag pintado en la medianera. */
   .tag-fondo {
+    display: block;
+    width: 100vw;
+    height: 0.8em;
+    overflow: hidden;
     font-family: 'Titan One', 'Permanent Marker', system-ui, sans-serif;
     -webkit-text-fill-color: transparent;
     -webkit-text-stroke: 2px currentColor;

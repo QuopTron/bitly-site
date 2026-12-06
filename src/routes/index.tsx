@@ -191,9 +191,15 @@ export default function Index() {
     const precargar = cuandoLibre(() => {
       void import("@/components/demo/demo-player");
     }, 3_500);
-    const calentarDemo = cuandoLibre(() => {
-      void import("@/lib/demo-catalog").then((m) => m.precalentarDemoInicial());
-    }, 6_000);
+    return () => precargar();
+  }, []);
+
+  // El despertador de audio sólo tiene sentido dentro de la demo. Antes corría
+  // en la home de cada visitante y el pedido al backend podía tardar 40 s sin
+  // que nadie fuera a usar YouTube; además el latido cada 4 min mantenía Render
+  // despierto de por vida. La demo calienta su catálogo al montarse.
+  useEffect(() => {
+    if (vista !== "demo") return;
     const despertar = () => {
       void demoDespertar().catch(() => {});
     };
@@ -201,16 +207,14 @@ export default function Index() {
     const alVolver = () => {
       if (document.visibilityState === "visible") despertar();
     };
-    const latido = setInterval(alVolver, 4 * 60_000);
+    const latido = setInterval(alVolver, 10 * 60_000);
     document.addEventListener("visibilitychange", alVolver);
     return () => {
-      precargar();
-      calentarDemo();
       primerDespertar();
       clearInterval(latido);
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, []);
+  }, [vista]);
 
   useEffect(() => {
     if (vista === "demo" || vista === "planes") void initRates();

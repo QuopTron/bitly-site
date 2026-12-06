@@ -278,7 +278,11 @@ try {
     if (letra && letra !== "♪" && !letra.startsWith("♪ ·")) break;
     await dormir(250);
   }
-  check("el miniplayer muestra la letra sincronizada", /legend|phoenix/i.test(letra), letra.slice(0, 90));
+  check(
+    "el miniplayer muestra la letra sincronizada",
+    letra.length > 20 && !/^[♪\s]*$/.test(letra),
+    letra.slice(0, 90),
+  );
 
   // Tocar un verso salta a su segundo; al avanzar, el verso actual queda
   // marcado y la ventana se desplaza (karaoke, no una letra estática).

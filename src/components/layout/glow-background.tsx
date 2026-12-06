@@ -22,7 +22,7 @@ export default function GlowBackground() {
       <span className="tag-fondo absolute -left-8 top-[6%] -rotate-[14deg] text-[30vw] opacity-[0.05] sm:top-[4%]">
         BITLY
       </span>
-      <span className="tag-fondo absolute -right-10 bottom-[8%] rotate-[9deg] text-[24vw] opacity-[0.04]">
+      <span className="tag-fondo absolute -right-10 bottom-[8%] rotate-[9deg] text-right text-[24vw] opacity-[0.04]">
         FLOX
       </span>
     </div>
