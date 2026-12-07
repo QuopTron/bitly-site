@@ -1,9 +1,33 @@
 import { useState, useEffect } from "react";
-import { DICT } from "./translations";
+import { DICT_ES } from "./translations.es";
 
 type Lang = "es" | "en";
 let currentLang: Lang = "es";
+let dictEn: Record<string, string> | null = null;
+let cargandoEn: Promise<Record<string, string>> | null = null;
 const listeners: Array<(lang: Lang) => void> = [];
+
+function textoDe(clave: string, lang: Lang): string {
+  const dicc = lang === "en" ? dictEn : DICT_ES;
+  return dicc?.[clave] ?? DICT_ES[clave] ?? clave;
+}
+
+function avisar(lang: Lang): void {
+  listeners.forEach((fn) => fn(lang));
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("langchange"));
+}
+
+function cargarIngles(): Promise<Record<string, string>> {
+  if (dictEn) return Promise.resolve(dictEn);
+  cargandoEn ??= import("./translations.en")
+    .then((m) => (dictEn = m.DICT_EN))
+    .catch((e) => {
+      // Un fallo de red no puede dejar el idioma bloqueado para siempre.
+      cargandoEn = null;
+      throw e;
+    });
+  return cargandoEn;
+}
 
 function getInitialLang(): Lang {
   if (typeof window === "undefined") return "es";
@@ -29,8 +53,12 @@ export function aplicarIdiomaGuardado(): void {
 export function setLanguage(lang: Lang) {
   currentLang = lang;
   if (typeof window !== "undefined") localStorage.setItem("bitly_lang", lang);
-  listeners.forEach((fn) => fn(lang));
-  window.dispatchEvent(new CustomEvent("langchange"));
+  avisar(lang);
+  if (lang === "en" && !dictEn) {
+    void cargarIngles().then(() => {
+      if (currentLang === "en") avisar("en");
+    }).catch(() => {});
+  }
 }
 
 export function getLanguage(): Lang {
@@ -51,13 +79,9 @@ export function useLanguage(): [Lang, (lang: Lang) => void] {
 
 export function useI18n(): (key: string) => string {
   const [lang] = useLanguage();
-  return (key: string) => {
-    const pair = DICT[key];
-    return pair ? pair[lang === "en" ? 1 : 0] : key;
-  };
+  return (key: string) => textoDe(key, lang);
 }
 
 export function i18n(key: string): string {
-  const pair = DICT[key];
-  return pair ? pair[currentLang === "en" ? 1 : 0] : key;
+  return textoDe(key, currentLang);
 }

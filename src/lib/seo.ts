@@ -9,7 +9,7 @@
  */
 
 import { FAQ } from "./faq";
-import { DICT } from "./translations";
+import { DICT_ES } from "./translations.es";
 
 export const SITIO = "https://bitly-site.pages.dev";
 export const TITULO = "Bitly — Tu música, sin límites";
@@ -17,11 +17,9 @@ export const DESCRIPCION =
   "Buscá música en Spotify, TIDAL, Qobuz, Deezer, YouTube Music y más, y descargala en FLAC sin pérdida. Gratis para Android, Windows, Mac, iOS y Smart TV.";
 export const OG_IMAGE = `${SITIO}/og-image.png`;
 
-/** Texto de una clave del diccionario en el idioma dado (por defecto, el inicial). */
-export function texto(clave: string, lang: "es" | "en" = "es"): string {
-  const par = DICT[clave];
-  if (!par) return clave;
-  return lang === "en" ? par[1] : par[0];
+/** Texto de una clave del diccionario en español (idioma del prerender y SEO). */
+export function texto(clave: string): string {
+  return DICT_ES[clave] ?? clave;
 }
 
 const FAQ_JSON = FAQ.map((f) => ({
