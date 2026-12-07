@@ -47,20 +47,40 @@ function getInitialLang(): Lang {
  * Se llama desde `usePreferenciasGuardadas`, en el efecto del contenido de la
  * ruta (índice, 404, error), que corre recién cuando eso hidrató.
  */
-export function aplicarIdiomaGuardado(): void {
-  const guardado = getInitialLang();
-  if (guardado !== currentLang) setLanguage(guardado);
-}
-
-export function setLanguage(lang: Lang) {
+function aplicarIdioma(lang: Lang): void {
   currentLang = lang;
-  if (typeof window !== "undefined") localStorage.setItem("bitly_lang", lang);
   actualizarRaiz?.(lang);
   if (lang === "en" && !dictEn) {
     void cargarIngles().then(() => {
       if (currentLang === "en") actualizarRaiz?.("en");
     }).catch(() => {});
   }
+}
+
+export function aplicarIdiomaGuardado(): void {
+  const guardado = getInitialLang();
+  if (guardado !== currentLang) aplicarIdioma(guardado);
+}
+
+/**
+ * Cambio de idioma iniciado por el visitante.
+ *
+ * Se guarda y se recarga: los textos viven por todo el arbol y una recarga
+ * garantiza que cabecera, hero y modales pinten el idioma nuevo sin quedar
+ * con estados viejos. En el arranque, aplicarIdiomaGuardado aplica el idioma
+ * sin recargar (si no, seria un bucle).
+ */
+export function setLanguage(lang: Lang) {
+  if (typeof window === "undefined") {
+    aplicarIdioma(lang);
+    return;
+  }
+  localStorage.setItem("bitly_lang", lang);
+  if (lang === currentLang) {
+    aplicarIdioma(lang);
+    return;
+  }
+  window.location.reload();
 }
 
 export function getLanguage(): Lang {
