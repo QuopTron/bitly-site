@@ -1,18 +1,22 @@
-import { useState, useEffect } from "react";
+import { createContext, useContext } from "react";
 import { DICT_ES } from "./translations.es";
 
 type Lang = "es" | "en";
+export const LanguageContext = createContext<Lang>("es");
 let currentLang: Lang = "es";
 let dictEn: Record<string, string> | null = null;
 let cargandoEn: Promise<Record<string, string>> | null = null;
+let actualizarRaiz: ((lang: Lang) => void) | null = null;
 
 function textoDe(clave: string, lang: Lang): string {
   const dicc = lang === "en" ? dictEn : DICT_ES;
   return dicc?.[clave] ?? DICT_ES[clave] ?? clave;
 }
 
-function avisar(): void {
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("langchange"));
+/** El shell registra aquí su setState: el idioma se propaga por contexto. */
+export function registrarIdiomaRaiz(fn: ((lang: Lang) => void) | null): void {
+  actualizarRaiz = fn;
+  fn?.(currentLang);
 }
 
 function cargarIngles(): Promise<Record<string, string>> {
@@ -51,10 +55,10 @@ export function aplicarIdiomaGuardado(): void {
 export function setLanguage(lang: Lang) {
   currentLang = lang;
   if (typeof window !== "undefined") localStorage.setItem("bitly_lang", lang);
-  avisar();
+  actualizarRaiz?.(lang);
   if (lang === "en" && !dictEn) {
     void cargarIngles().then(() => {
-      if (currentLang === "en") avisar();
+      if (currentLang === "en") actualizarRaiz?.("en");
     }).catch(() => {});
   }
 }
@@ -64,14 +68,7 @@ export function getLanguage(): Lang {
 }
 
 export function useLanguage(): [Lang, (lang: Lang) => void] {
-  const [lang, setLang] = useState(currentLang);
-  useEffect(() => {
-    const h = () => setLang(currentLang);
-    window.addEventListener("langchange", h);
-    h();
-    return () => window.removeEventListener("langchange", h);
-  }, []);
-  return [lang, setLanguage];
+  return [useContext(LanguageContext), setLanguage];
 }
 
 export function useI18n(): (key: string) => string {

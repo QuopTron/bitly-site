@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Outlet, Link, createRootRoute, useRouter, HeadContent, Scripts, type ErrorRouteComponent } from "@tanstack/react-router";
-import { getLanguage, useLanguage } from "@/lib/i18n";
+import { getLanguage, LanguageContext, registrarIdiomaRaiz, useLanguage } from "@/lib/i18n";
 import { usePreferenciasGuardadas } from "@/lib/preferencias";
 import { instalarReveals } from "@/lib/reveal";
 import { contarVista } from "@/lib/vistas";
@@ -14,13 +14,10 @@ import "../styles.css";
 function Shell({ children }: { children: React.ReactNode }) {
   const [lang, setLang] = useState(getLanguage);
   useEffect(() => {
-    const h = () => setLang(getLanguage());
-    window.addEventListener("langchange", h);
-    // Sincroniza por las dudas: si el idioma guardado se aplicó antes de que
-    // este efecto se registrara (efectos de hijos van primero), el evento se
-    // perdió y el <html> se quedaría en "es".
-    h();
-    return () => window.removeEventListener("langchange", h);
+    // Sincroniza al registrar: si el idioma guardado se aplicó antes de que
+    // este efecto existiera (los efectos de hijos van primero), se perdería.
+    registrarIdiomaRaiz(setLang);
+    return () => registrarIdiomaRaiz(null);
   }, []);
   return (
     // `anim` viaja en el HTML inicial: los bloques `data-reveal` se ocultan
@@ -48,7 +45,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </noscript>
       </head>
       <body>
-        {children}
+        <LanguageContext.Provider value={lang}>{children}</LanguageContext.Provider>
         <Scripts />
       </body>
     </html>
