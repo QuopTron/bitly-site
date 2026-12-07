@@ -244,6 +244,8 @@ export default function DemoPlayer({ onCuenta }: Props) {
   const precalentado = useRef(new Set<string>());
   /** El <audio> ya se desbloqueó con un toque real (necesario en iPhone). */
   const desbloqueado = useRef(false);
+  /** El play() del silencio: hay que dejar que termine antes de cambiar el src. */
+  const desbloqueo = useRef<Promise<void>>(Promise.resolve());
   /** Orden de la búsqueda vigente: una respuesta vieja no pinta nada. */
   const busquedaEnCurso = useRef(0);
   /** El evento `ended` se registra una sola vez: lee el estado por refs. */
@@ -456,7 +458,11 @@ export default function DemoPlayer({ onCuenta }: Props) {
         el.src = silencio;
         const arranque = el.play();
         if (arranque) {
-          void arranque
+          // Guardar la promesa permite que `abrirYArrancar` espere a que el
+          // silencio termine ANTES de pisar el src. Si se cambia la fuente con
+          // el play() del silencio en vuelo, WebKit aborta el desbloqueo y la
+          // canción real queda rechazada aunque el toque haya sido válido.
+          desbloqueo.current = arranque
             .then(() => {
               desbloqueado.current = true;
               // Sólo se pausa si nadie cambió la fuente mientras tanto.
@@ -636,14 +642,18 @@ export default function DemoPlayer({ onCuenta }: Props) {
    * permitido— y sube el volumen en el acto, así la canción suena sola.
    */
   const arrancar = useCallback(
-    async (el: HTMLAudioElement): Promise<boolean> => {
+    async (el: HTMLAudioElement): Promise<{ ok: boolean; bloqueado: boolean }> => {
       el.volume = volumen;
       el.muted = false;
+      let bloqueado = false;
+      const esBloqueo = (e: unknown) =>
+        e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
       for (let intento = 0; intento < 2; intento++) {
         try {
           await el.play();
-          return true;
-        } catch {
+          return { ok: true, bloqueado: false };
+        } catch (e) {
+          if (esBloqueo(e)) bloqueado = true;
           // El audio ya resuelto pero todavía sin datos: se le da un instante
           // al navegador y se reintenta antes de declararlo roto.
           if (intento === 0) await esperarMetadata(el, 2_500);
@@ -651,13 +661,14 @@ export default function DemoPlayer({ onCuenta }: Props) {
             el.muted = true;
             await el.play();
             el.muted = volumen === 0;
-            return true;
-          } catch {
-            if (intento === 1) return false;
+            return { ok: true, bloqueado: false };
+          } catch (e2) {
+            if (esBloqueo(e2)) bloqueado = true;
+            if (intento === 1) return { ok: false, bloqueado };
           }
         }
       }
-      return false;
+      return { ok: false, bloqueado };
     },
     [volumen],
   );
@@ -695,6 +706,11 @@ export default function DemoPlayer({ onCuenta }: Props) {
         if (mismaFuente) {
           el.preload = "auto";
         } else {
+          // En iPhone el desbloqueo es un play() del silencio en el mismo
+          // <audio>. Si se cambia el src antes de que ese play() termine, el
+          // navegador aborta el desbloqueo y rechaza la canción real. Se le da
+          // un instante (el silencio dura 50 ms), sin frenar el caso normal.
+          await Promise.race([desbloqueo.current, new Promise((listo) => setTimeout(listo, 250))]);
           el.pause();
           el.preload = "auto";
           el.src = audio.url;
@@ -704,7 +720,8 @@ export default function DemoPlayer({ onCuenta }: Props) {
         // miniplayer aparecen junto con el audio, no un instante después.
         setPista(p);
         if (!mismaFuente) setAvance(0);
-        if (await arrancar(el)) {
+        const arranque = await arrancar(el);
+        if (arranque.ok) {
           if (token !== undefined && token !== pendiente.current) {
             el.pause();
             return false;
@@ -714,6 +731,15 @@ export default function DemoPlayer({ onCuenta }: Props) {
           return true;
         }
         if (token !== undefined && token !== pendiente.current) return false;
+        // Si el navegador bloqueó el autoplay, el enlace NO está roto: no hay
+        // que descartar el canal ni pedir otro (así se terminaba sirviendo un
+        // cover de Bandcamp). Se deja listo para que el próximo toque lo
+        // arranque con activación de usuario.
+        if (arranque.bloqueado) {
+          p.audioUrl = audio.url;
+          p.canal = audio.canal ?? null;
+          return false;
+        }
         const canal = audio.canal;
         if (canal) {
           anotarCanalCaido(canal);
@@ -752,7 +778,7 @@ export default function DemoPlayer({ onCuenta }: Props) {
         void (async () => {
           const ok = await abrirYArrancar(el, p, resuelto, pendiente.current);
           setSonando(ok);
-          if (!ok) setAvisoAudio(t("demoAudioNone"));
+          if (!ok) setAvisoAudio(p.audioUrl ? t("demoAudioTap") : t("demoAudioNone"));
         })();
         return;
       }
@@ -821,8 +847,8 @@ export default function DemoPlayer({ onCuenta }: Props) {
         if (orden !== pendiente.current) return;
         setPreparando(null);
         setSonando(ok);
-        if (!ok && mostrarYa) setPista(null);
-        setAvisoAudio(ok ? null : t("demoAudioNone"));
+        if (!ok && mostrarYa && !p.audioUrl) setPista(null);
+        setAvisoAudio(ok ? null : p.audioUrl ? t("demoAudioTap") : t("demoAudioNone"));
       })();
     },
     [abrirYArrancar, cuota, ilimitado, pista, t],
@@ -1041,7 +1067,10 @@ export default function DemoPlayer({ onCuenta }: Props) {
       void reproducir(pista);
       return;
     }
-    void arrancar(el).then(setSonando);
+    void arrancar(el).then((r) => {
+      setSonando(r.ok);
+      if (!r.ok) setAvisoAudio(r.bloqueado ? t("demoAudioTap") : t("demoAudioNone"));
+    });
   }, [arrancar, pista, reproducir, sonando]);
 
   /** Salta a un segundo concreto; lo usan la barra de seek y el karaoke. */

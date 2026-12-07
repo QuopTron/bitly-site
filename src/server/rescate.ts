@@ -65,6 +65,7 @@ import { buscarEnExtension, isrcDeRespaldo, llamarExtension } from "@/server/ext
 import type { Item } from "@/server/extensions";
 import {
   bestOriginalAlbumDuracion,
+  duracionPareceMismaGrabacion,
   esISRCValido,
   esProveedorAutoritativoISRC,
   fieldScore,
@@ -1584,10 +1585,13 @@ async function resolverBandcamp(p: PeticionAudio): Promise<AudioBandcamp | null>
     // La duración del resultado, si viene, desempata versiones y directos.
     const dur = Number((r as { duration?: number }).duration ?? 0);
     if (objetivo > 0 && dur > 0) {
+      // Bandcamp no tiene ISRC ni un álbum confiable: un cover con el mismo
+      // título y artista puede colarse como si fuera la grabación pedida. Si la
+      // duración no se parece, no es una versión para desempatar: se descarta.
+      if (!duracionPareceMismaGrabacion(objetivo, dur)) continue;
       const dif = Math.abs(dur - objetivo);
       if (dif <= 5) punto += 60;
       else if (dif <= 20) punto += 30;
-      else if (dif > 90) punto -= 40;
     }
     if (!mejor || punto > mejor.punto) mejor = { url, nombre: r.name ?? "", punto, r };
   }

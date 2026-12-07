@@ -380,6 +380,20 @@ export function duracionCoincide(queryMs: number, gotMs: number): boolean {
   return Math.abs(queryMs - gotMs) <= tol;
 }
 
+/**
+ * Tolerancia ESTRICTA para canales que solo matchean por nombre (Bandcamp).
+ *
+ * La tolerancia general (25% o 20 s) sirve para desempatar originales, pero
+ * dejaba pasar como "la misma grabacion" un cover de 3:59 cuando la pedida dura
+ * 3:32. En un canal sin ISRC ni album confiable eso es peor que no tener audio:
+ * suena otra version. Aca se exige 10% o 8 s (el mayor); sin dato de duracion
+ * no se descarta, para no romper el nicho.
+ */
+export function duracionPareceMismaGrabacion(objetivoSeg: number, durSeg: number): boolean {
+  if (objetivoSeg <= 0 || durSeg <= 0) return true;
+  return Math.abs(durSeg - objetivoSeg) <= Math.max(8, objetivoSeg * 0.1);
+}
+
 function distanciaDuracionMs(queryMs: number, got: number): number {
   if (queryMs <= 0 || got <= 0) return duracionDesconocida;
   return Math.abs(queryMs - got);

@@ -135,6 +135,12 @@ try {
     t("exacto", { title: "La Bachata", artist: "Manuel Turizo", durationMs: 300_000 }),
     t("parecido", { title: "La Bachata (Cover)", artist: "Manuel Turizo", durationMs: 200_000 }),
   ])?.id, "exacto");
+  // Bandcamp solo matchea por nombre: un cover de 3:59 no puede pasar por la
+  // grabación de 3:32 (The Cure, "Just Like Heaven").
+  igual("bandcamp: duración exacta", m.duracionPareceMismaGrabacion(212, 212), true);
+  igual("bandcamp: remaster de 5 s", m.duracionPareceMismaGrabacion(212, 217), true);
+  igual("bandcamp: cover de 3:59 rechazado", m.duracionPareceMismaGrabacion(212, 239), false);
+  igual("bandcamp: sin duración no se descarta", m.duracionPareceMismaGrabacion(212, 0), true);
 
   /* ── Estricto (matching_estricto_test.go) ───────────────────── */
   const quenchoso = [
