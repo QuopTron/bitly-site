@@ -5,15 +5,13 @@ type Lang = "es" | "en";
 let currentLang: Lang = "es";
 let dictEn: Record<string, string> | null = null;
 let cargandoEn: Promise<Record<string, string>> | null = null;
-const listeners: Array<(lang: Lang) => void> = [];
 
 function textoDe(clave: string, lang: Lang): string {
   const dicc = lang === "en" ? dictEn : DICT_ES;
   return dicc?.[clave] ?? DICT_ES[clave] ?? clave;
 }
 
-function avisar(lang: Lang): void {
-  listeners.forEach((fn) => fn(lang));
+function avisar(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("langchange"));
 }
 
@@ -53,10 +51,10 @@ export function aplicarIdiomaGuardado(): void {
 export function setLanguage(lang: Lang) {
   currentLang = lang;
   if (typeof window !== "undefined") localStorage.setItem("bitly_lang", lang);
-  avisar(lang);
+  avisar();
   if (lang === "en" && !dictEn) {
     void cargarIngles().then(() => {
-      if (currentLang === "en") avisar("en");
+      if (currentLang === "en") avisar();
     }).catch(() => {});
   }
 }
@@ -68,11 +66,10 @@ export function getLanguage(): Lang {
 export function useLanguage(): [Lang, (lang: Lang) => void] {
   const [lang, setLang] = useState(currentLang);
   useEffect(() => {
-    listeners.push(setLang);
-    return () => {
-      const idx = listeners.indexOf(setLang);
-      if (idx >= 0) listeners.splice(idx, 1);
-    };
+    const h = () => setLang(currentLang);
+    window.addEventListener("langchange", h);
+    h();
+    return () => window.removeEventListener("langchange", h);
   }, []);
   return [lang, setLanguage];
 }
