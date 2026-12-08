@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { type Pista } from "@/lib/demo-catalog";
+import { calidadDeAudio } from "@/lib/demo-calidad";
 import Karaoke from "@/components/demo/karaoke";
 
 const mmss = (seg: number) => {
@@ -247,6 +248,11 @@ export function ReproductorCompleto({
             {pista.artista || "\u00a0"}
             {pista.album ? ` · ${pista.album}` : ""}
           </p>
+          {calidadDeAudio(pista, t("demoCalidadEstandar")) && (
+            <span className="mt-1 inline-flex rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+              {calidadDeAudio(pista, t("demoCalidadEstandar"))}
+            </span>
+          )}
         </div>
 
         {/* Progreso arrastrable */}

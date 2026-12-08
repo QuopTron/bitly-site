@@ -8,9 +8,11 @@ import { useI18n } from "@/lib/i18n";
 import { format, useCurrency } from "@/lib/currency";
 import { formatoCuenta, progresoOferta } from "@/lib/pricing";
 import { useFaseActual } from "@/lib/use-pricing";
-import { anotarCanalCaido, audioDe, buscar, buscarInicial, contenidoDe, olvidarAudio, pistaDeVideo, precalentarDemoInicial, SUGERIDAS, type Pista } from "@/lib/demo-catalog";
+import { anotarCanalCaido, audioDe, buscar, buscarInicial, contenidoDe, olvidarAudio, pistaDeItem, pistaDeVideo, precalentarDemoInicial, SUGERIDAS, type Pista } from "@/lib/demo-catalog";
 import { enlaceYouTube } from "@/lib/demo-youtube";
-import { listaYouTubeDemo, videoYouTubeDemo } from "@/lib/demo-api";
+import { enlaceMusical } from "@/lib/demo-enlaces";
+import { calidadDeAudio } from "@/lib/demo-calidad";
+import { listaYouTubeDemo, resolverEnlaceDemo, videoYouTubeDemo } from "@/lib/demo-api";
 import { consultarDescargas, descargarPista } from "@/lib/descargas-cuenta";
 import { leerTokenCuenta } from "@/lib/cuentas-cliente";
 import type { EstadoDescargasCuenta } from "@/server/descargas-cuenta";
@@ -581,6 +583,29 @@ export default function DemoPlayer({ onCuenta }: Props) {
         setResultados([]);
         setListaActual([]);
         setSinResultados(true);
+        return;
+      }
+
+      // Enlaces de Spotify, TIDAL, Deezer, Qobuz, SoundCloud, Amazon o Pandora:
+      // la fuente los abre con `handleUrl` y devuelve las canciones exactas.
+      // Así el ISRC del catálogo entra al rescate en vez de buscar la URL como
+      // si fuera el nombre de una canción.
+      const enlaceDeCancion = enlaceMusical(limpio);
+      if (enlaceDeCancion) {
+        const r = await resolverEnlaceDemo(enlaceDeCancion.url);
+        if (orden !== busquedaEnCurso.current) return;
+        const pistas = r.items.map((item) => pistaDeItem(item, r.ext));
+        setExtension(r.ext);
+        setFiltro("track");
+        setBusquedaLenta(false);
+        setResultados(pistas);
+        setListaActual(pistas);
+        setSinResultados(pistas.length === 0);
+        setRespaldada(false);
+        setOtraFuente(null);
+        setLimitado(Boolean(r.limitado));
+        if (!cuota.sinCuota) precalentar(pistas);
+        requestAnimationFrame(() => listaRef.current?.scrollTo({ top: 0 }));
         return;
       }
 
@@ -1732,15 +1757,9 @@ export default function DemoPlayer({ onCuenta }: Props) {
                     <span className="block truncate text-[11px] font-bold leading-tight">{pista.titulo}</span>
                     <span className="block truncate text-[10px] leading-tight text-muted-foreground">
                       {pista.artista || "\u00a0"}
-                      {pista.canal === "stash-relay"
-                       ? " · FLAC"
-                       : pista.canal === "stash-tidal"
-                         ? " · AAC 320"
-                         : pista.canal === "monochrome" || pista.canal === "bandcamp"
-                         ? " · audio"
-                         : pista.canal === "youtube"
-                           ? ` · ${t("demoCalidadEstandar")}`
-                           : ""}
+                      {calidadDeAudio(pista, t("demoCalidadEstandar"))
+                        ? ` · ${calidadDeAudio(pista, t("demoCalidadEstandar"))}`
+                        : ""}
                     </span>
                   </span>
                   <button

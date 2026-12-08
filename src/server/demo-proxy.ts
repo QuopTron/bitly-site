@@ -60,6 +60,7 @@ import { cuentaDeToken } from "@/server/cuentas";
 import { crearSemaforo } from "@/server/semaforo";
 import { pareceDesvio, tocaConsulta } from "@/server/relevancia";
 import { EXTENSIONES, categoriaDeFiltro, type ExtensionId } from "@/lib/demo-extensiones";
+import { enlaceMusical } from "@/lib/demo-enlaces";
 import type { Item, TipoResultado } from "@/server/extensions";
 import {
   cifrar,
@@ -136,6 +137,8 @@ const dentroDeCupo = crearCupo(60, 3000);
 const dentroDeCupoRescate = crearCupo(40, 3000);
 /** Letras: una consulta por pista a LRCLIB; sin cupo era un proxy abierto. */
 const dentroDeCupoLetras = crearCupo(45, 3000);
+/** Abrir un enlace hace una o dos peticiones a la fuente: cupo propio. */
+const dentroDeCupoEnlace = crearCupo(30, 1500);
 
 /** Búsquedas completas en paralelo por isolate; el resto espera su turno. */
 const cupoBusquedas = crearSemaforo(16, 160, 12_000);
@@ -711,6 +714,81 @@ function contenidoItemsDe(crudo: unknown, tipo: TipoResultado): Item[] {
 
   const filas = [o.tracks, o.track_list].find(Array.isArray);
   return filas ? normalizarItems(filas, "track") : [];
+}
+
+type RespuestaEnlace = {
+  origen: "extension";
+  ext: ExtensionId;
+  items: Item[];
+  aviso?: string;
+  limitado?: boolean;
+};
+
+/**
+ * Canciones que devolvió `handleUrl`.
+ *
+ * Las fuentes no comparten shape: unas traen `{type:"track", track:{...}}` y
+ * otras `{type:"album"|"playlist", tracks:[...]}`. Se aceptan las dos porque
+ * pegar el enlace de un disco o de una lista también debería llenar la demo.
+ */
+function itemsDeEnlace(crudo: unknown): Item[] {
+  if (!crudo || typeof crudo !== "object") return [];
+  const o = crudo as Record<string, unknown>;
+  if (o.success === false) return [];
+
+  const suelto = o.track;
+  if (suelto && typeof suelto === "object") {
+    return normalizarItems([suelto], "track");
+  }
+  for (const clave of ["tracks", "track_list", "top_tracks"]) {
+    const filas = o[clave];
+    if (Array.isArray(filas)) return normalizarItems(filas, "track");
+  }
+  return [];
+}
+
+export const demoEnlace = createServerFn({ method: "POST" })
+  .validator((d: Carga) => d)
+  .handler(async ({ data }): Promise<Cifrado> => enlaceImpl(data));
+
+/** Núcleo del resolvedor de enlaces (exportado para los scripts de prueba). */
+export async function enlaceImpl(carga: Carga): Promise<Cifrado> {
+  let data = carga;
+  let url = "";
+  try {
+    const abierta = await abrir(data);
+    const peticion = JSON.parse(abierta.texto) as { url?: unknown };
+    url = String(peticion?.url ?? "").trim().slice(0, 500);
+    data = { ...data, sesion: abierta.sesion };
+  } catch {
+    return cerrar(data, { origen: "extension", ext: "deezer", items: [], aviso: "clave" });
+  }
+
+  const enlace = enlaceMusical(url);
+  if (!enlace) {
+    return cerrar(data, { origen: "extension", ext: "deezer", items: [], aviso: "enlace" });
+  }
+  if (!dentroDeCupoEnlace(await quienSolicita())) {
+    return cerrar(data, { origen: "extension", ext: enlace.ext, items: [], limitado: true });
+  }
+
+  try {
+    const crudo = await llamarExtension<unknown>({
+      sesion: data.sesion,
+      ext: enlace.ext,
+      metodo: "handleUrl",
+      args: [enlace.url],
+    });
+    const items = itemsDeEnlace(crudo).slice(0, 60);
+    return cerrar(data, { origen: "extension", ext: enlace.ext, items });
+  } catch (e) {
+    return cerrar(data, {
+      origen: "extension",
+      ext: enlace.ext,
+      items: [],
+      aviso: String((e as Error)?.message ?? e).slice(0, 200),
+    });
+  }
 }
 
 export const demoAbrir = createServerFn({ method: "POST" })

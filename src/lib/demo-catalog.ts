@@ -43,6 +43,10 @@ export type Pista = {
    * se pide reproducir.
    */
   canal: "monochrome" | "stash-relay" | "stash-tidal" | "bandcamp" | "youtube" | null;
+  /** Profundidad de bits del FLAC, si el canal la publica. */
+  bitDepth?: number;
+  /** Frecuencia de muestreo del FLAC, si el canal la publica. */
+  sampleRate?: number;
   /** Vino del catálogo de respaldo (la extensión no pudo responder). */
   respaldada: boolean;
   /**
@@ -80,6 +84,11 @@ function desdeItem(item: Item, ext: ExtensionId, respaldada: boolean): Pista {
     canal: null,
     respaldada,
   };
+}
+
+/** Convierte un resultado ya normalizado de un enlace pegado en `Pista`. */
+export function pistaDeItem(item: Item, ext: ExtensionId): Pista {
+  return desdeItem(item, ext, false);
 }
 
 /**
@@ -125,7 +134,16 @@ const BUSQUEDAS_EN_CURSO = new Map<string, Promise<ResultadoDemo>>();
 
 /** Copia de las pistas: el reproductor les escribe `audioUrl` al sonar. */
 function copiar(r: ResultadoDemo): ResultadoDemo {
-  return { ...r, pistas: r.pistas.map((p) => ({ ...p, audioUrl: null, canal: null })) };
+  return {
+    ...r,
+    pistas: r.pistas.map((p) => ({
+      ...p,
+      audioUrl: null,
+      canal: null,
+      bitDepth: undefined,
+      sampleRate: undefined,
+    })),
+  };
 }
 
 /** Búsqueda contra el proxy cifrado. Nunca lanza: un fallo es "sin resultados". */
@@ -304,6 +322,8 @@ let internoCaidoHasta = 0;
 function recordarAudio(p: Pista, audio: AudioRescatado): AudioRescatado {
   p.audioUrl = audio.url;
   p.canal = audio.canal ?? null;
+  p.bitDepth = audio.bitDepth && audio.bitDepth > 0 ? audio.bitDepth : undefined;
+  p.sampleRate = audio.sampleRate && audio.sampleRate > 0 ? audio.sampleRate : undefined;
   if (audio.duracion > 0) p.duracion = audio.duracion;
   guardarResuelto(p, audio);
   preconnectAudio(audio.url);
@@ -418,7 +438,13 @@ export function audioDe(
   // Los canales que fallaron en otras pistas también se descartan acá.
   const descartados = [...new Set([...evitar, ...canalesCaidosAhora()])];
   if (p.audioUrl && descartados.length === 0) {
-    return Promise.resolve({ url: p.audioUrl, duracion: p.duracion, canal: p.canal ?? undefined });
+    return Promise.resolve({
+      url: p.audioUrl,
+      duracion: p.duracion,
+      canal: p.canal ?? undefined,
+      bitDepth: p.bitDepth,
+      sampleRate: p.sampleRate,
+    });
   }
   const guardado = resueltos.get(claveResuelto(p));
   if (
@@ -428,6 +454,8 @@ export function audioDe(
   ) {
     p.audioUrl = guardado.audio.url;
     p.canal = guardado.audio.canal ?? null;
+    p.bitDepth = guardado.audio.bitDepth ?? p.bitDepth;
+    p.sampleRate = guardado.audio.sampleRate ?? p.sampleRate;
     if (guardado.audio.duracion > 0) p.duracion = guardado.audio.duracion;
     return Promise.resolve(guardado.audio);
   }

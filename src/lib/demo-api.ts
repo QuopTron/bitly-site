@@ -16,6 +16,7 @@ import {
   demoAbrir,
   demoBuscar,
   demoClave,
+  demoEnlace,
   demoLetras,
   demoListaYouTube,
   demoRescatar,
@@ -87,6 +88,10 @@ export type AudioRescatado = {
   canal?: "monochrome" | "stash-relay" | "stash-tidal" | "bandcamp" | "youtube";
   proveedor?: string;
   isrc?: string | null;
+  /** Profundidad de bits del FLAC cuando el canal la publica. */
+  bitDepth?: number;
+  /** Frecuencia de muestreo del FLAC cuando el canal la publica. */
+  sampleRate?: number;
   /** Motivo del fallo cuando no hay audio (solo diagnóstico temporal). */
   motivo?: string;
 };
@@ -157,6 +162,36 @@ export async function buscarDemo(opts: {
       const { carga, clave } = await sellar(peticion);
       const respuesta = (await demoBuscar({ data: carga })) as Cifrado;
       return await abrirRespuesta<RespuestaBusqueda>(clave, respuesta);
+    } catch (e) {
+      intento++;
+      if (intento > 1) throw e;
+      renovarSesion();
+    }
+  }
+}
+
+export type RespuestaEnlace = {
+  origen: "extension";
+  ext: ExtensionId;
+  items: Item[];
+  aviso?: string;
+  limitado?: boolean;
+};
+
+/**
+ * Abre un enlace pegado (Spotify, TIDAL, Deezer, Qobuz, SoundCloud, Amazon o
+ * Pandora) y devuelve sus canciones ya normalizadas. YouTube no pasa por acá:
+ * conserva su videoId con `enlaceYouTube`.
+ */
+export async function resolverEnlaceDemo(url: string): Promise<RespuestaEnlace> {
+  const peticion = { url };
+
+  let intento = 0;
+  for (;;) {
+    try {
+      const { carga, clave } = await sellar(peticion);
+      const respuesta = (await demoEnlace({ data: carga })) as Cifrado;
+      return await abrirRespuesta<RespuestaEnlace>(clave, respuesta);
     } catch (e) {
       intento++;
       if (intento > 1) throw e;
