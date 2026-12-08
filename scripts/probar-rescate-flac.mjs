@@ -54,6 +54,7 @@ try {
       "#tanstack-router-entry",
       "#tanstack-start-entry",
       "tanstack-start-manifest:*",
+      "cloudflare:sockets",
     ],
     logLevel: "error",
   });
@@ -128,7 +129,12 @@ try {
     ),
   );
   console.log("Listado (lo que ve el usuario):");
-  r.items.forEach((i, n) => console.log(`  ${String(n).padStart(2)} ${i.titulo} — ${i.artista}`));
+  r.items.forEach((i, n) => console.log(`  ${String(n).padStart(2)} ${i.titulo} - ${i.artista}`));
+  if (r.items.length === 0) {
+    console.log("\nSin resultados: no hay nada que rescatar.");
+    process.exitCode = 1;
+    throw new Error("sin resultados");
+  }
 
   // Primero: el audio de lo que el usuario ve ARRIBA (el clic real).
   for (const [etiqueta, idx] of [["TOP (lo que se toca al hacer clic)", 0]]) {
@@ -144,8 +150,9 @@ try {
     const audio = await m.rescatarImpl(await sellar(pista));
     const ms = Date.now() - t0;
     console.log(`\n${etiqueta}: ${pista.titulo} — ${pista.artista}`);
-    if (!audio) {
-      console.log("  sin audio");
+    if (!audio || !audio.url) {
+      console.log(`  sin audio${audio?.motivo ? ` (motivo: ${audio.motivo})` : ""}`);
+      process.exitCode = 1;
       continue;
     }
     console.log(`  canal=${audio.canal} proveedor=${audio.proveedor} isrc=${audio.isrc} ${ms}ms`);

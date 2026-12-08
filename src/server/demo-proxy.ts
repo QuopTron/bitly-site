@@ -499,7 +499,10 @@ async function buscarConFailover(
 ): Promise<Hallazgo | null> {
   try {
     const items = await buscarFuente(sesion, ext, consulta, filtro, limite);
-    if (items.length > 0) return { items, fuente: ext, cambio: false };
+    // No basta con que la fuente conteste: "Fácil Canserbero" en Deezer trae
+    // otros temas del artista y, si se aceptaran, SoundCloud/YouTube nunca se
+    // consultarían. Sólo gana si el listado acredita la consulta completa.
+    if (utilizable(items, consulta, filtro)) return { items, fuente: ext, cambio: false };
   } catch {
     // Cae a las alternativas: el motivo no le sirve al usuario, la fuente nueva sí.
   }
@@ -508,9 +511,9 @@ async function buscarConFailover(
   const ganadora = await primeraConResultados(
     otras.map((e) => ({
       ext: e,
-      promesa: buscarFuente(sesion, e, consulta, filtroEquivalente(e, filtro), limite).catch(
-        () => [] as Item[],
-      ),
+      promesa: buscarFuente(sesion, e, consulta, filtroEquivalente(e, filtro), limite)
+        .then((items) => (utilizable(items, consulta, filtro) ? items : []))
+        .catch(() => [] as Item[]),
     })),
   );
   if (!ganadora) return null;

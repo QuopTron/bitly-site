@@ -24,7 +24,7 @@
  * Vive en su propio módulo (sin `createServerFn`) para poder probarla sola.
  */
 
-import { fieldScore } from "@/server/matching";
+import { fieldScore, marcadoresDeVersion } from "@/server/matching";
 import type { Item } from "@/server/extensions";
 
 /**
@@ -41,15 +41,49 @@ const VACIAS = new Set([
   "video", "audio", "music", "song", "songs", "mix",
 ]);
 
-/** ¿Algún resultado contiene una palabra significativa de la consulta? */
-export function tocaConsulta(items: Item[], consulta: string): boolean {
-  const tokens = consulta
+/** Palabras significativas de la consulta, sin artículos ni marcadores de versión. */
+function tokensDe(consulta: string): string[] {
+  // "andrea piano" pide una versión: "piano" no tiene que aparecer en el
+  // título de todos los resultados para que la búsqueda sea válida. El resto
+  // de las palabras sí identifica la grabación.
+  const version = new Set(marcadoresDeVersion(consulta));
+  return consulta
     .split(/\s+/)
-    .filter((t) => t.length >= 3 && !VACIAS.has(t.toLowerCase()));
-  if (tokens.length === 0) return false;
-  return items.some((i) =>
-    tokens.some((t) => fieldScore(t, `${i.titulo} ${i.artista}`) >= 2),
+    .map((t) => t.trim())
+    .filter(
+      (t) =>
+        t.length >= 3 &&
+        !VACIAS.has(t.toLowerCase()) &&
+        !version.has(t.toLowerCase()),
+    );
+}
+
+/** ¿El resultado acredita esta palabra en el título o en el artista? */
+function cubreToken(item: Item, token: string): boolean {
+  return (
+    fieldScore(token, item.titulo) >= 2 ||
+    fieldScore(token, item.artista) >= 2 ||
+    // El canal de YouTube suele traer "Artista - Título" en el título del
+    // video, así que el álbum también es una señal legítima (por ejemplo,
+    // "Canserbero - Fácil (Official Video)").
+    fieldScore(token, item.album) >= 2
   );
+}
+
+/**
+ * ¿TODAS las palabras que identifican la grabación aparecen en algún resultado?
+ *
+ * Antes bastaba con que UNA apareciera. Buscar "Fácil Canserbero" devolvía el
+ * disco entero de Canserbero -"Es Épico", "Maquiavélico"…- porque "Canserbero"
+ * coincidía con el artista aunque "Fácil" no estuviera en ningún título; como
+ * había resultados, nunca se consultaba YouTube/SoundCloud, donde la canción sí
+ * existe. Exigir cobertura completa deja esos listados como "débiles" y dispara
+ * el failover.
+ */
+export function tocaConsulta(items: Item[], consulta: string): boolean {
+  const tokens = tokensDe(consulta);
+  if (tokens.length === 0) return false;
+  return tokens.every((t) => items.some((i) => cubreToken(i, t)));
 }
 
 export function pareceDesvio(items: Item[], consulta: string): boolean {
