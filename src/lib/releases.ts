@@ -19,7 +19,10 @@ export const RELEASES_REPO = "QuopTron/bitly-releases";
 
 const API = `https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=20`;
 
-const CACHE_KEY = "bitly_releases_v3";
+// v4: la lista queda 30 min en el navegador, así que quien entró cuando la
+// última release era la 1.0.1 seguía viendo ese número en el hero aunque la
+// 1.0.2 ya estuviera publicada. Cambiar la clave descarta esas cachés viejas.
+const CACHE_KEY = "bitly_releases_v4";
 const CACHE_TTL = 30 * 60 * 1000;
 
 export type ReleaseAsset = {
