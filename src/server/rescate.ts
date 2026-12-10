@@ -1578,8 +1578,16 @@ async function resolverBandcamp(p: PeticionAudio): Promise<AudioBandcamp | null>
     // este veto, una búsqueda de nicho podía elegir justo el remix.
     if (!versionPedidaCompatible(consultaVersion, `${r.name ?? ""} ${r.band_name ?? ""}`)) continue;
     // Y el artista tiene que coincidir (el canal de Bandcamp ES el artista).
+    // Con 1 basta para un solape débil como «Bad Bunny Tribute»: eso es un
+    // cover, no la grabación pedida. Se exige coincidencia fuerte (2 o 3).
     const puntoArtista = artista ? fieldScore(artista, r.band_name ?? "") : 0;
-    if (artista && puntoArtista === 0) continue;
+    if (artista && puntoArtista < 2) continue;
+    // Si la pista trae ISRC de un catálogo autoritativo, Bandcamp no puede
+    // sustituirla por una versión de nombre parecido: el título tiene que ser
+    // el mismo, no «contiene».
+
+    const isrcPedido = normalizarISRC(p.isrc ?? "");
+    if (isrcPedido && puntoTitulo < 3) continue;
 
     let punto = puntoTitulo * 100 + puntoArtista * 40;
     // La duración del resultado, si viene, desempata versiones y directos.
@@ -2052,9 +2060,14 @@ function marcarInvidiousVivo(base: string): void {
 }
 
 /** GET JSON contra Invidious, con cupo por isolate y un reintento. */
-async function pedirInvidious<T>(base: string, ruta: string, ms: number): Promise<T | null> {
+async function pedirInvidious<T>(
+  base: string,
+  ruta: string,
+  ms: number,
+  intentos = 2,
+): Promise<T | null> {
   return cupoInvidiousActual()
-    .ejecutar(() => pedirInvidiousInterno<T>(base, ruta, ms))
+    .ejecutar(() => pedirInvidiousInterno<T>(base, ruta, ms, intentos))
     .catch(() => null);
 }
 
@@ -2065,9 +2078,14 @@ async function pedirInvidiousBusqueda<T>(base: string, ruta: string, ms: number)
     .catch(() => null);
 }
 
-async function pedirInvidiousInterno<T>(base: string, ruta: string, ms: number): Promise<T | null> {
+async function pedirInvidiousInterno<T>(
+  base: string,
+  ruta: string,
+  ms: number,
+  intentos = 2,
+): Promise<T | null> {
   ultimoEstadoInvidious = 0;
-  for (let intento = 0; intento < 2; intento++) {
+  for (let intento = 0; intento < intentos; intento++) {
     const control = new AbortController();
     const reloj = setTimeout(() => control.abort(), ms);
     try {
@@ -2084,13 +2102,13 @@ async function pedirInvidiousInterno<T>(base: string, ruta: string, ms: number):
       }
       ultimoEstadoInvidious = res.status;
       if (res.status < 500 && res.status !== 429) return null;
-      if (intento === 1) {
+      if (intento === intentos - 1) {
         marcarInvidiousCaido(base);
         return null;
       }
     } catch (e) {
       ultimoEstadoInvidious = -1;
-      if (intento === 1) {
+      if (intento === intentos - 1) {
         marcarInvidiousCaido(base);
         console.warn(`[yt] invidious ${base}: ${e instanceof Error ? e.message : e}`);
         return null;
@@ -2254,6 +2272,8 @@ async function rescatarEnInvidious(
  */
 async function rescatarEnInvidiousProxy(
   p: PeticionAudio,
+  ms = 10_000,
+  intentos = 2,
 ): Promise<{ stream: string; duracion: number } | null> {
   const videoId = (p.videoId ?? "").trim();
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
@@ -2263,7 +2283,8 @@ async function rescatarEnInvidiousProxy(
       const video = await pedirInvidious<VideoYattee>(
         base,
         `/api/v1/videos/${encodeURIComponent(videoId)}?local=true`,
-        10_000,
+        ms,
+        intentos,
       );
       const formatos = (video?.adaptiveFormats ?? []).filter(
         (f) => f.url && (f.type ?? "").startsWith("audio/"),
@@ -2521,24 +2542,69 @@ async function rescatarEnYattee(
   // Si el primer video no tiene formatos de audio (en vivo, age-gated o el
   // extractor falló), se prueba el siguiente: devolver null al primer intento
   // hacía que la misma canción fallara de forma intermitente.
-  for (const { c: elegida } of ordenados.slice(0, 5)) {
-    if (TIMEOUT_YT_RESOLVER_MS - (Date.now() - inicio) < 3_000) break;
-    const video = await conCupoYattee(() => {
-      const restante = TIMEOUT_YT_RESOLVER_MS - (Date.now() - inicio);
-      return pedirYattee<VideoYattee>(
-        cfg,
-        `/api/v1/videos/${encodeURIComponent(String(elegida.videoId))}?proxy=true&proxy_mode=relay`,
-        Math.max(3_000, restante),
-      );
-    });
-    const elegido = formatoDe(video);
-    if (elegido) return elegido;
-    console.warn(
-      `[yt] video ${elegida.videoId} sin audio (estado ${ultimoEstadoYt}, formatos ${
-        (video?.adaptiveFormats ?? []).length
-      })`,
-    );
-  }
+  let yatteeTerminado = false;
+  const yatteeLane = (async (): Promise<{ stream: string; duracion: number } | null> => {
+    try {
+      for (const { c: elegida } of ordenados.slice(0, 5)) {
+        if (TIMEOUT_YT_RESOLVER_MS - (Date.now() - inicio) < 3_000) break;
+        const video = await conCupoYattee(() => {
+          const restante = TIMEOUT_YT_RESOLVER_MS - (Date.now() - inicio);
+          return pedirYattee<VideoYattee>(
+            cfg,
+            `/api/v1/videos/${encodeURIComponent(String(elegida.videoId))}?proxy=true&proxy_mode=relay`,
+            Math.max(3_000, restante),
+          );
+        });
+        const elegido = formatoDe(video);
+        if (elegido) return elegido;
+        console.warn(
+          `[yt] video ${elegida.videoId} sin audio (estado ${ultimoEstadoYt}, formatos ${
+            (video?.adaptiveFormats ?? []).length
+          })`,
+        );
+      }
+      return null;
+    } finally {
+      yatteeTerminado = true;
+    }
+  })();
+
+  // Yattee encontró el video pero su extractor puede no devolver formatos
+  // (404/0 formatos). Invidious con `local=true` proxea el stream desde SU host,
+  // así que el mismo videoId se resuelve por otra instancia sin exponer al
+  // navegador a googlevideo. Corre EN PARALELO con Yattee y se le da 1,5 s de
+  // ventaja: si Yattee contesta rápido (caso normal) no se consulta la
+  // instancia pública; si está roto, el audio sale igual sin esperar los 5
+  // intentos de Yattee.
+  const invidiousLane = invidiousAudioProxy()
+    ? (async (): Promise<{ stream: string; duracion: number } | null> => {
+        await dormir(1_500);
+        if (yatteeTerminado) return null;
+        const top = ordenados[0]?.c;
+        if (!top) return null;
+        const porInvidious = await rescatarEnInvidiousProxy(
+          { ...p, videoId: String(top.videoId) },
+          25_000,
+          1,
+        ).catch(() => null);
+        if (porInvidious) {
+          console.warn(`[yt] yattee sin formatos; audio por invidious-proxy ${top.videoId}`);
+        }
+        return porInvidious;
+      })()
+    : Promise.resolve(null);
+
+  const ganador = await new Promise<{ stream: string; duracion: number } | null>((listo) => {
+    let pendientes = 2;
+    const terminar = (r: { stream: string; duracion: number } | null) => {
+      if (r) listo(r);
+      else if (--pendientes === 0) listo(null);
+    };
+    yatteeLane.then(terminar, () => terminar(null));
+    invidiousLane.then(terminar, () => terminar(null));
+  });
+  if (ganador) return ganador;
+
   console.warn(`[yt] «${p.titulo}» sin audio · ${candidatos.length} candidatos · ${Date.now() - inicio}ms`);
   return null;
 }
@@ -2674,6 +2740,30 @@ async function rescatarYouTube(p: PeticionAudio): Promise<{ stream: string; dura
       // Si la base contestó bien (200) pero no tenía la pista, la otra instancia
       // del mismo repo tampoco la va a tener: no se paga otro timeout.
       if (!falloYattee()) break;
+    }
+  }
+
+  // Sin Yattee ni backend propio (por ejemplo, un despliegue que sólo tiene
+  // INVIDIOUS_URLS) igual hay que poder resolver una canción por nombre. Se
+  // busca el videoId en la instancia pública y se resuelve con su proxy; sin
+  // esto el sitio quedaba sin audio aunque hubiera una instancia viva.
+  if (cfg.yattees.length === 0 && !cfg.local && invidiousAudioProxy() && p.titulo) {
+    const consulta = `${p.titulo} ${p.artista ?? ""}`.trim();
+    for (const base of invidiousVivas()) {
+      try {
+        const lista = await pedirInvidiousBusqueda<ResultadoBusquedaYattee[]>(
+          base,
+          `/api/v1/search?q=${encodeURIComponent(consulta)}&type=video`,
+          TIMEOUT_YT_BUSQUEDA_MS,
+        );
+        const primero = lista?.find((v) => v.videoId && !v.liveNow);
+        if (!primero?.videoId) continue;
+        const audio = await rescatarEnInvidiousProxy({ ...p, videoId: primero.videoId })
+          .catch(() => null);
+        if (audio) return audio;
+      } catch {
+        // Instancia caída: se prueba la siguiente.
+      }
     }
   }
 
@@ -3162,8 +3252,10 @@ const TOPE_NOMBRE_SIN_PERDIDA_MS = 2_000;
  */
 // Con el PO token provider externo, la primera extracción de un video tarda
 // ~20 s (mint del token + yt-dlp + relay); con 25 s el nicho que solo existe en
-// YouTube se quedaba sin audio justo cuando ya empezaba a resolverse.
-const TOPE_YT_FINAL_MS = 25_000;
+// YouTube se quedaba sin audio justo cuando ya empezaba a resolverse. El
+// respaldo por Invidious-proxy (cuando Yattee no devuelve formatos) necesita
+// ese mismo margen, más la búsqueda que ya venía corriendo.
+const TOPE_YT_FINAL_MS = 40_000;
 
 /** Techo del rescate entero: aunque un camino externo se cuelgue, la demo
  * devuelve rápido (con su motivo) en vez de dejar al visitante 90 s a la espera. */
@@ -3579,9 +3671,14 @@ async function resolverAudioInterno(
 
   // Tope propio: la página de Bandcamp puede demorarse, y no vale la pena
   // retener el rescate entero esperándola.
-  const bandcampLane: Promise<Ganador | null> = conTope(bandcampParalelo, 20_000)
-    .catch(() => null)
-    .then((bc) => (bc ? { canal: "bandcamp" as const, bc } : null));
+  // Con un ISRC autoritativo, Bandcamp no compite por nombre: un cover con el
+  // mismo título y artista puede pasar el filtro y sonar otra grabación. Ahí
+  // mandan los canales exactos y, si fallan, YouTube.
+  const bandcampLane: Promise<Ganador | null> = isrcConfiable
+    ? Promise.resolve(null)
+    : conTope(bandcampParalelo, 20_000)
+        .catch(() => null)
+        .then((bc) => (bc ? { canal: "bandcamp" as const, bc } : null));
 
   const youtubeLane: Promise<Ganador | null> = evitar.has("youtube")
     ? Promise.resolve(null)
