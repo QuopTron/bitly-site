@@ -1,4 +1,4 @@
-import { Sun, Moon, Globe, Menu, X, ChevronRight, MessageCircle, HelpCircle, Download, User, Gem, Ghost, Radio } from "lucide-react";
+import { Sun, Moon, Globe, Menu, X, ChevronRight, MessageCircle, HelpCircle, User, Gem, Ghost, Radio } from "lucide-react";
 import splashBlanco64 from "@/assets/splash-blanco-64.webp";
 import splashBlanco96 from "@/assets/splash-blanco-96.webp";
 import splashBlanco from "@/assets/splash-blanco-128.webp";
@@ -20,11 +20,9 @@ type Props = {
   onComentarios: () => void;
   onFaq: () => void;
   onCuenta: () => void;
-  pwaDisponible?: boolean;
-  onInstalarPwa?: () => void;
 };
 
-export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuenta, pwaDisponible, onInstalarPwa }: Props) {
+export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuenta }: Props) {
   const t = useI18n();
   const [lang, setLang] = useLanguage();
   const nivel = useNivelCuenta();
@@ -161,18 +159,6 @@ export default function Header({ vista, onNavegar, onComentarios, onFaq, onCuent
           <span aria-hidden className="hidden h-7 w-px shrink-0 bg-border/70 lg:block" />
 
           <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-3">
-            {pwaDisponible && (
-              <button
-                type="button"
-                onClick={onInstalarPwa}
-                aria-label={t("pwaInstalar")}
-                title={t("pwaInstalar")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-primary/50 bg-primary/10 px-2.5 py-2 text-[11px] font-semibold text-primary transition-all duration-200 hover:bg-primary/20 active:scale-95"
-              >
-                <Download aria-hidden className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{t("pwaInstalar")}</span>
-              </button>
-            )}
             {/* El botón de cuenta ES el indicador de nivel: mismo tamaño que
                 siempre (sin saltos de layout), pero fantasma gris para el
                 invitado, verde para la cuenta free y oro con brillo para

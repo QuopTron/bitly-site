@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Apple, Download, Globe, Laptop, MessageCircle, Monitor, Smartphone, Tv, Wrench } from "lucide-react";
+import { Download, Globe, MessageCircle, Monitor, Smartphone, Tv, Wrench } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
 import { retraso } from "@/lib/reveal";
 import { navegarA } from "@/lib/navegacion";
 import SectionHeader from "@/components/ui/section-header";
-import { GuiaCelular, GuiaIOS, GuiaMac, GuiaPC, GuiaTV } from "./guides";
+import { GuiaCelular, GuiaPC, GuiaTV } from "./guides";
 
 export type Plataforma = "phone" | "pc" | "tv" | "ios" | "mac";
 
@@ -27,12 +27,12 @@ export function plataformaDeDescarga(p: "windows" | "android" | "tv" | "ios" | "
   return "phone";
 }
 
+// Solo las tres plataformas estables de la 1.0.2. iPhone, Mac y PWA quedan
+// fuera del instalador hasta que sus builds estén listos.
 const PESTANAS: { id: Plataforma; clave: string; Icono: typeof Smartphone }[] = [
   { id: "phone", clave: "installTabPhone", Icono: Smartphone },
   { id: "pc", clave: "installTabPC", Icono: Monitor },
   { id: "tv", clave: "installTabTV", Icono: Tv },
-  { id: "ios", clave: "installTabIOS", Icono: Apple },
-  { id: "mac", clave: "installTabMac", Icono: Laptop },
 ];
 
 /** Botón de descarga al pie de cada guía: lleva al modal con los archivos. */
@@ -125,7 +125,7 @@ export default function InstallSection({ onDownload }: { onDownload?: (p: Descar
         style={retraso(120)}
         className="instalar-acciones mb-4 flex flex-col items-stretch justify-center gap-2 sm:flex-row sm:items-center"
       >
-        {onDownload && (
+        {onDownload && (activa === "phone" || activa === "pc" || activa === "tv") && (
           <button
             type="button"
             onClick={() => onDownload(DESCARGA[activa].plataforma)}
@@ -136,15 +136,12 @@ export default function InstallSection({ onDownload }: { onDownload?: (p: Descar
           </button>
         )}
 
-        {/* La app de verdad, sin instalar nada: el bundle de Flutter servido en
-            /app (ver scripts/copiar-app-web.mjs). Es OTRA PWA que la del sitio:
-            la del sitio es esta web, la de /app es Bitly. */}
         <a
-          href="/app/"
+          href="#demo"
           className="boton-fantasma px-5 py-3 text-center text-xs text-muted-foreground hover:text-foreground sm:text-sm"
         >
           <Globe className="h-4 w-4 text-primary" aria-hidden />
-          {t("installWebApp")}
+          {t("installWebSite")}
         </a>
 
         <a
@@ -154,6 +151,26 @@ export default function InstallSection({ onDownload }: { onDownload?: (p: Descar
           <MessageCircle className="h-4 w-4 text-primary" aria-hidden />
           {t("installHelp")}
         </a>
+      </div>
+
+      <div
+        data-reveal
+        suppressHydrationWarning
+        style={retraso(140)}
+        className="mx-auto mb-4 grid max-w-4xl gap-2 sm:grid-cols-2"
+      >
+        <div className="rounded-2xl border border-primary/30 bg-primary/[0.06] p-4">
+          <p className="text-xs font-bold text-primary">{t("installWebTitle")}</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {t("installWebDesc")}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-border/70 bg-card/40 p-4">
+          <p className="text-xs font-bold text-foreground">{t("installAppTitle")}</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {t("installAppDesc")}
+          </p>
+        </div>
       </div>
 
       <div
@@ -173,8 +190,14 @@ export default function InstallSection({ onDownload }: { onDownload?: (p: Descar
           {activa === "phone" && <GuiaCelular conCapturas />}
           {activa === "pc" && <GuiaPC conCapturas />}
           {activa === "tv" && <GuiaTV conCapturas />}
-          {activa === "ios" && <GuiaIOS conCapturas />}
-          {activa === "mac" && <GuiaMac conCapturas />}
+          {(activa === "ios" || activa === "mac") && (
+            <div className="mx-auto max-w-2xl space-y-3 rounded-[1.6rem_2.4rem_1.8rem_2.2rem] border border-border/70 bg-card/40 p-5 text-center">
+              <p className="text-sm font-bold text-foreground">{t("installProximamenteTitle")}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                {t("installProximamenteDesc")}
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -9,7 +9,6 @@ import ComentariosInicio from "@/components/inicio/comentarios-inicio";
 import PistaDeslizar from "@/components/layout/pista-deslizar";
 
 import { useAnalitica } from "@/lib/analytics";
-import { useInstalacionPwa } from "@/lib/pwa";
 import { initRates } from "@/lib/currency";
 import { usePreferenciasGuardadas } from "@/lib/preferencias";
 import { cargarReleases, type PlatformKey, type ReleaseIndex } from "@/lib/releases";
@@ -99,7 +98,6 @@ export default function Index() {
   const [demoMontado, setDemoMontado] = useState(false);
 
   useAnalitica(vista);
-  const { disponible: pwaDisponible, instalar: instalarPwa } = useInstalacionPwa();
 
   const abrirComentarios = useCallback(() => setShowComentarios(true), []);
   const actualizarResumen = useCallback((r: { promedio: number; opiniones: number; vistas: number }) => {
@@ -247,11 +245,6 @@ export default function Index() {
     }
   };
 
-  /** Instala la PWA y, si el visitante acepta, la cuenta como descarga. */
-  const instalarAplicacion = async () => {
-    if (await instalarPwa()) await confirmarDescarga("pwa");
-  };
-
   const total = (stats.windows ?? 0) + (stats.android ?? 0);
   const platforms = release?.platforms;
   const androidUrl = platforms?.android.url ?? info.android_url;
@@ -312,8 +305,6 @@ export default function Index() {
         onComentarios={abrirComentarios}
         onFaq={() => setShowFaq(true)}
         onCuenta={() => setShowCuenta(true)}
-        pwaDisponible={pwaDisponible}
-        onInstalarPwa={() => void instalarAplicacion()}
       />
 
       <main className="relative min-h-0 flex-1 overflow-clip">

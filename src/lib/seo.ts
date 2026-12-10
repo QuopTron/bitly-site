@@ -14,7 +14,7 @@ import { DICT_ES } from "./translations.es";
 export const SITIO = "https://bitly-site.pages.dev";
 export const TITULO = "Bitly — Tu música, sin límites";
 export const DESCRIPCION =
-  "Buscá música en Spotify, TIDAL, Qobuz, Deezer, YouTube Music y más, y descargala en FLAC sin pérdida. Gratis para Android, Windows, Mac, iOS y Smart TV.";
+  "Buscá música en Spotify, TIDAL, Qobuz, Deezer, YouTube Music y más, y descargala en FLAC sin pérdida. Gratis y estable para Android, Windows y Smart TV.";
 export const OG_IMAGE = `${SITIO}/og-image.png`;
 
 /** Texto de una clave del diccionario en español (idioma del prerender y SEO). */
@@ -67,7 +67,7 @@ export function jsonLd(): string {
           name: "Bitly",
           alternateName: "Bitly — Tu música, sin límites",
           applicationCategory: "MultimediaApplication",
-          operatingSystem: "Windows, Android, iOS, macOS",
+          operatingSystem: "Windows, Android, Android TV",
           description: DESCRIPCION,
           url: `${SITIO}/`,
           image: OG_IMAGE,

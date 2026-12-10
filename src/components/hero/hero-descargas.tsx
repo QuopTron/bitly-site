@@ -1,4 +1,4 @@
-import { Monitor, Smartphone, Apple, Tv, Lock, type LucideIcon } from "lucide-react";
+import { Monitor, Smartphone, Tv, Lock, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
 export type Plataforma = "windows" | "android" | "tv" | "ios" | "macos";
@@ -14,11 +14,10 @@ type Props = {
 
 type Item = { id: Plataforma; icono: LucideIcon; clave: string };
 
+// iPhone, Mac y PWA todavía no son estables: no se ofrecen como descarga.
 const SECUNDARIAS: Item[] = [
   { id: "windows", icono: Monitor, clave: "heroWindows" },
   { id: "tv", icono: Tv, clave: "heroTv" },
-  { id: "ios", icono: Apple, clave: "heroIos" },
-  { id: "macos", icono: Apple, clave: "heroMacos" },
 ];
 
 const TARJETA =
@@ -55,7 +54,7 @@ export default function HeroDescargas({ isBlocked, windowsUrl, androidUrl, iosUr
   return (
     <div
       id="descargar"
-      className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-5"
+      className="grid grid-cols-2 gap-2 sm:grid-cols-3"
     >
       <button
         type="button"

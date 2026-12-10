@@ -72,6 +72,9 @@ export default function AdminCuentas({ codigo }: { codigo: string }) {
   const [buscando, setBuscando] = useState(false);
   const [hallado, setHallado] = useState<Extract<ResultadoBusquedaPanel, { ok: true }> | null>(null);
   const [errorBusqueda, setErrorBusqueda] = useState("");
+  // La app se registra con `origen: "app"` (Android, iOS, Windows y TV).
+  // El filtro deja a la vista solo esas cuentas para saber quién ya usa la app.
+  const [soloApp, setSoloApp] = useState(false);
 
   const cargar = useCallback(async () => {
     if (!codigo) return;
@@ -136,6 +139,8 @@ export default function AdminCuentas({ codigo }: { codigo: string }) {
     }
   };
 
+  const visibles = soloApp ? cuentas.filter((c) => c.origen === "app") : cuentas;
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -152,9 +157,22 @@ export default function AdminCuentas({ codigo }: { codigo: string }) {
         </span>
         <button
           type="button"
+          onClick={() => setSoloApp((v) => !v)}
+          aria-pressed={soloApp}
+          className={`ml-auto inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] transition-colors ${
+            soloApp
+              ? "border-primary/50 bg-primary/10 text-primary"
+              : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Smartphone className="h-3 w-3" aria-hidden />
+          {t("adminSoloApp")} {resumen ? `(${resumen.deLaApp})` : ""}
+        </button>
+        <button
+          type="button"
           onClick={() => void cargar()}
           disabled={cargando}
-          className="ml-auto inline-flex items-center gap-1 rounded-full border border-border bg-background/50 px-2.5 py-1.5 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-background/50 px-2.5 py-1.5 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
         >
           <RefreshCw className={`h-3 w-3 ${cargando ? "animate-spin" : ""}`} aria-hidden />
           {t("adminActualizar")}
@@ -348,19 +366,19 @@ export default function AdminCuentas({ codigo }: { codigo: string }) {
         <p className="py-8 text-center text-xs text-muted-foreground">{t("adminCargando")}</p>
       )}
       {error && <p className="py-6 text-center text-xs text-destructive">{t("adminUsuariosError")}</p>}
-      {!cargando && !error && cuentas.length === 0 && (
+      {!cargando && !error && visibles.length === 0 && (
         <p className="rounded-2xl border border-dashed border-border bg-background/30 p-6 text-center text-xs text-muted-foreground">
           {t("adminUsuariosVacio")}
         </p>
       )}
 
-      {cuentas.length > 0 && (
+      {visibles.length > 0 && (
         <>
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            {t("adminUsuariosLista")} ({cuentas.length})
+            {t("adminUsuariosLista")} ({visibles.length})
           </p>
           <ul className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border bg-background/40">
-            {cuentas.map((c) => (
+            {visibles.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[11px]">
                 <span
                   aria-hidden
