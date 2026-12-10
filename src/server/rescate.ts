@@ -1726,7 +1726,18 @@ function configInvidious(): string[] {
     .flatMap((url) => (url ?? "").split(","))
     .map((url) => url.trim().replace(/\/+$/, ""))
     .filter((url, i, todas) => !!url && todas.indexOf(url) === i);
-  return urls.length > 0 ? urls : ["https://yt.chocolatemoo53.com"];
+  // La primera es la que respondió audio proxeado en las pruebas (búsqueda y
+  // formatos con `local=true`). Las otras dos quedan de respaldo: desde la red
+  // de Cloudflare pueden contestar aunque desde una conexión doméstica den
+  // 401/403, y un host que falla queda en cuarentena 60 s para no pagarlo en
+  // cada canción.
+  return urls.length > 0
+    ? urls
+    : [
+        "https://yt.chocolatemoo53.com",
+        "https://inv.nadeko.net",
+        "https://invidious.nerdvpn.de",
+      ];
 }
 
 /**
@@ -1772,11 +1783,11 @@ function marcarYatteeVivo(base: string): void {
   if (base) yatteeCaidos.delete(base);
 }
 
-// Techo GENEROSO a propósito: una búsqueda fría de yt-dlp tarda ~15-20 s
-// (boot + extracción + resolución de URL) y abortar antes devuelve "sin audio"
-// aunque el backend iba a resolver. Las repeticiones entran en la caché del
-// backend y el segundo intento es instantáneo.
-const TIMEOUT_YT_RESOLVER_MS = 30_000;
+// Techo del intento contra Yattee. Antes eran 30 s: con el relay caído el
+// visitante se quedaba 24 s mirando "está tardando" y el rescate nunca llegaba
+// a Invidious. 8 s dejan margen a una extracción tibia y, si la instancia no
+// contesta, el respaldo por Invidious entra enseguida.
+const TIMEOUT_YT_RESOLVER_MS = 8_000;
 
 /* ── Despertar del backend propio (planes free que se apagan) ────── */
 
@@ -2725,10 +2736,10 @@ async function rescatarYouTube(p: PeticionAudio): Promise<{ stream: string; dura
     // Gracia corta: el despertador del sitio (demoDespertar) ya le da 40 s al
     // arranque desde que se abre la demo. Si el audio entrara a esperar otro
     // arranque completo, el rescate se iría a 70-90 s y el visitante vería
-    // "no hay audio" justo cuando el backend terminaba de despertar. Con 6 s,
-    // el primer clic falla rápido y el reintento del cliente encuentra la
-    // instancia ya despierta.
-    await despertarYattee(6_000).catch(() => false);
+    // "no hay audio" justo cuando el backend terminaba de despertar. Con 2,5 s
+    // el primer clic falla rápido, Invidious entra enseguida y el reintento del
+    // cliente encuentra la instancia ya despierta.
+    await despertarYattee(2_500).catch(() => false);
     for (const base of yatteesVivas()) {
       ultimoEstadoYt = 0;
       try {
@@ -2743,11 +2754,11 @@ async function rescatarYouTube(p: PeticionAudio): Promise<{ stream: string; dura
     }
   }
 
-  // Sin Yattee ni backend propio (por ejemplo, un despliegue que sólo tiene
-  // INVIDIOUS_URLS) igual hay que poder resolver una canción por nombre. Se
-  // busca el videoId en la instancia pública y se resuelve con su proxy; sin
-  // esto el sitio quedaba sin audio aunque hubiera una instancia viva.
-  if (cfg.yattees.length === 0 && !cfg.local && invidiousAudioProxy() && p.titulo) {
+  // Respaldo por Invidious para una canción pedida por nombre. Se ejecuta
+  // SIEMPRE que el resto no resolvió: antes solo corría cuando no había Yattee
+  // configurado, así que un relay caído dejaba el sitio mudo aunque hubiera una
+  // instancia de Invidious viva (era exactamente el caso de producción).
+  if (!proxyInvidious && invidiousAudioProxy() && p.titulo) {
     const consulta = `${p.titulo} ${p.artista ?? ""}`.trim();
     for (const base of invidiousVivas()) {
       try {
@@ -3909,7 +3920,7 @@ export async function probarCanalesDemo(): Promise<PruebaCanal[]> {
       const lista = await pedirYattee<ResultadoBusquedaYattee[]>(
         cfg,
         `/api/v1/search?q=${consulta}&type=video`,
-        12_000,
+        6_000,
       );
       if (!lista || !Array.isArray(lista) || lista.length === 0) throw new Error("la búsqueda no devolvió nada");
       const primero = lista.find((v) => v.videoId && !v.liveNow);
@@ -3917,7 +3928,7 @@ export async function probarCanalesDemo(): Promise<PruebaCanal[]> {
       const video = await pedirYattee<VideoYattee>(
         cfg,
         `/api/v1/videos/${encodeURIComponent(primero.videoId)}?proxy=true&proxy_mode=relay`,
-        25_000,
+        8_000,
       );
       const formatos = (video?.adaptiveFormats ?? []).filter(
         (f) => f.url && (f.type ?? "").startsWith("audio/"),
