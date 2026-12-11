@@ -850,7 +850,11 @@ async function rescatarStashTidal(
  * ISRC: si el catálogo no lo indexa, se sigue con stash/YouTube en vez de
  * servir otra grabación.
  */
-const MONOCHROME_BASE = "https://tracks.monochrome.st";
+// El catálogo mudó de host: `tracks.monochrome.st` ahora contesta 308 a
+// `https://apiv2.monochrome.st/default`, una ruta SIN el path original, y una
+// petición a `.../search/tracks` acaba en 404 (o en un 500 según el día). La
+// búsqueda vive en el host nuevo y funciona sin cuenta.
+const MONOCHROME_BASE = "https://apiv2.monochrome.st";
 const TIMEOUT_MONOCHROME_MS = 4_000;
 const TTL_MONOCHROME_MS = 30 * 60 * 1000;
 /**
@@ -864,12 +868,24 @@ const TTL_MONOCHROME_MS = 30 * 60 * 1000;
  */
 let monoCaidoHasta = 0;
 const MONO_ENFRIAMIENTO_MS = 3 * 60 * 1000;
+/** Cuarentena cuando el audio exige sesión (no se arregla reintentando). */
+const MONO_SESION_MS = 60 * 60 * 1000;
+/** ¿El canal pidió sesión? Lo lee el panel de salud para decirlo con nombre. */
+let monoRequiereSesion = false;
 // 1,5 s era demasiado corto para la primera conexión del Worker con el host de
 // archivos (TLS + cola): una pista buena se descartaba por lenta y la canción
 // caía a un canal que tampoco respondía. 4 s es holgado sin frenar el rescate.
 const TIMEOUT_SONDA_MS = 4_000;
 
-/** ¿El host de pistas de monochrome sirve este enlace ahora? */
+/**
+ * ¿El host de pistas de monochrome sirve este enlace ahora?
+ *
+ * Desde el cambio de API el audio pasó a pedir sesión: `GET /track/<id>`
+ * contesta `401 {"error":"SESSION_REQUIRED"}` y la sesión solo se crea con un
+ * token que este sitio no tiene. Sin la detección explícita el canal parecía
+ * "vivo" (la búsqueda sí responde) y entregaba enlaces que el navegador
+ * bajaba como 500/401 — el audio quedaba mudo sin explicación.
+ */
 async function monochromeDisponible(url: string): Promise<boolean> {
   if (Date.now() < monoCaidoHasta) return false;
   const control = new AbortController();
@@ -899,6 +915,22 @@ async function monochromeDisponible(url: string): Promise<boolean> {
         return false;
       }
       return true;
+    }
+    // 401/403 con cuerpo de sesión: el canal cambió su contrato. Se cierra una
+    // hora (no 3 minutos) porque no se arregla reintentando.
+    if (res.status === 401 || res.status === 403) {
+      let cuerpo = "";
+      try {
+        cuerpo = (await res.text()).slice(0, 200);
+      } catch {
+        /* sin cuerpo: igual se cierra */
+      }
+      if (cuerpo.includes("SESSION_REQUIRED") || cuerpo.includes("session")) {
+        monoRequiereSesion = true;
+        monoCaidoHasta = Date.now() + MONO_SESION_MS;
+        console.warn("[mono] el audio pide sesión (SESSION_REQUIRED): canal cerrado por 1 h");
+        return false;
+      }
     }
     await res.body?.cancel().catch(() => undefined);
     // 429 es un límite de la IP del Worker, no del archivo: Cloudflare comparte
@@ -1005,6 +1037,8 @@ async function resolverMonochrome(
 ): Promise<(Mint & { id: string; isrc: string; duracion: number }) | null> {
   const clave = normalizarISRC(isrc);
   if (!clave) return null;
+  // Canal cerrado por sesión: no se gasta la búsqueda en cada canción.
+  if (monoRequiereSesion && Date.now() < monoCaidoHasta) return null;
   const memorizado = monoMemoria.get(`isrc:${clave}`);
   if (memorizado && memorizado.expira > Date.now()) return memorizado.mint;
   const pistas = await buscarMonochrome(`isrc:${clave}`, ms);
@@ -3882,7 +3916,13 @@ export async function probarCanalesDemo(): Promise<PruebaCanal[]> {
       if (!id) throw new Error("resultado sin id reproducible");
       const mint = mintMonochrome(pista, normalizarISRC(pista.isrc ?? ""));
       const suena = await monochromeDisponible(mint.url);
-      if (!suena) throw new Error(`el catálogo responde (${lista.length}) pero el archivo no se sirve`);
+      if (!suena) {
+        throw new Error(
+          monoRequiereSesion
+            ? "el catálogo responde, pero el audio pide sesión (SESSION_REQUIRED)"
+            : `el catálogo responde (${lista.length}) pero el archivo no se sirve`,
+        );
+      }
       return `${lista.length} resultados · archivo con Range OK`;
     }),
     medir("stash-relay", async () => {
