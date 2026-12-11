@@ -1984,6 +1984,60 @@ type ResultadoBusquedaYattee = {
   videoThumbnails?: Array<{ quality?: string; url?: string }>;
 };
 
+/** Texto comparable: sin acentos, sin adornos de título y en minúsculas. */
+function textoComparable(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\((?:official|video|audio|lyric|letra|hd|hq)[^)]*\)/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Elige el resultado que corresponde a la pista pedida.
+ *
+ * Antes se tomaba el PRIMERO de la búsqueda: con eso "Get Lucky" podía ser un
+ * directo de 9 minutos, un lyric de otra duración o un remix, y lo que se bajaba
+ * era otra grabación (el "descarga las que no son"). Ahora manda la duración
+ * —cuando la pista la trae— y el título desempata. Sin candidato que cumpla se
+ * devuelve `null`: mejor sin audio que con la canción equivocada.
+ */
+function mejorVideoYt(
+  lista: ResultadoBusquedaYattee[] | null | undefined,
+  p: PeticionAudio,
+): ResultadoBusquedaYattee | null {
+  const candidatos = (lista ?? []).filter((v) => Boolean(v.videoId) && !v.liveNow);
+  if (candidatos.length === 0) return null;
+
+  const esperado = (p.duracionMs ?? 0) / 1000;
+  const tolerancia = esperado > 0 ? Math.max(6, esperado * 0.05) : 0;
+  const palabras = new Set(
+    textoComparable(`${p.titulo ?? ""} ${p.artista ?? ""}`)
+      .split(" ")
+      .filter((palabra) => palabra.length > 2),
+  );
+
+  let mejor: { video: ResultadoBusquedaYattee; puntos: number } | null = null;
+  for (const video of candidatos) {
+    const largo = Number(video.lengthSeconds ?? 0);
+    // Con duración conocida, un candidato que no la cumple es OTRA grabación
+    // (directo, versión extendida, remix). Se descarta, no se desempata.
+    if (tolerancia > 0 && largo > 0 && Math.abs(largo - esperado) > tolerancia) {
+      continue;
+    }
+    const titulo = textoComparable(`${video.title ?? ""} ${video.author ?? ""}`);
+    let puntos = 0;
+    for (const palabra of palabras) if (titulo.includes(palabra)) puntos += 1;
+    if (tolerancia > 0 && largo > 0) {
+      puntos += Math.max(0, 2 - Math.abs(largo - esperado) / tolerancia);
+    }
+    if (!mejor || puntos > mejor.puntos) mejor = { video, puntos };
+  }
+  return mejor?.video ?? null;
+}
+
 type VideoYattee = {
   videoId?: string;
   title?: string;
@@ -2801,9 +2855,9 @@ async function rescatarYouTube(p: PeticionAudio): Promise<{ stream: string; dura
           `/api/v1/search?q=${encodeURIComponent(consulta)}&type=video`,
           TIMEOUT_YT_BUSQUEDA_MS,
         );
-        const primero = lista?.find((v) => v.videoId && !v.liveNow);
-        if (!primero?.videoId) continue;
-        const audio = await rescatarEnInvidiousProxy({ ...p, videoId: primero.videoId })
+        const elegido = mejorVideoYt(lista, p);
+        if (!elegido?.videoId) continue;
+        const audio = await rescatarEnInvidiousProxy({ ...p, videoId: elegido.videoId })
           .catch(() => null);
         if (audio) return audio;
       } catch {
